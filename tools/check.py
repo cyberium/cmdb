@@ -78,6 +78,8 @@ def steps(args, tmp: Path) -> tuple[list[Step], list[Step], list[Step]]:
              PY + ["tools/updates.py", "check", "--base", "out/db.sqlite"]),
         Step("db/ files, release files and updates: injected errors caught (D64)", PY + ["tests/test_release.py"],
              proof=True),
+        Step("differences report = the stored overrides; injected differences found (tools/diffs.py)",
+             PY + ["tests/test_diffs.py"], proof=True),
         Step("db/ equal to the conversion (versions made by the conversion alone)",
              PY + ["tools/db.py", "check", "--conversion", "out/cmdb.sqlite"], conv=True),
         Step("full audit of the conversion (with the sources)", PY + ["tools/audit.py", "out/cmdb.sqlite"], conv=True),
