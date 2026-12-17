@@ -1,0 +1,2 @@
+# The database files are written and read byte for byte (texts may hold carriage returns): no line-ending conversion.
+db/data/*.sql -text

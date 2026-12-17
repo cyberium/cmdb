@@ -1,0 +1,21 @@
+# Generated databases, sources, release files and reports (rebuilt by the tools)
+out/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local only: assistant settings and instructions, credentials, working notes
+CLAUDE.md
+.claude/
+*.local.json
+notes/

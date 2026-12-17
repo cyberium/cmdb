@@ -1,0 +1,3 @@
+-- cmdb data: creature_quest_greeting_locale (creature_id, locale, expansion_mask, text)
+INSERT INTO creature_quest_greeting_locale VALUES (253, 'deDE', 7, 'Aha! Guten Tag, guten Tag, Meister $C! Kommt, setzt Euch und trinkt etwas. Ihr habt so ein Leuchten in den Augen, als wolltet ihr gern etwas tun. Ich denke, Ihr solltet ein paar W├Ârtchen mit mir wechseln, es lohnt sich bestimmt...');
+INSERT INTO creature_quest_greeting_locale VALUES (823, 'deDE', 7, 'Guten Tag, $C. Normalerweise würde ich jetzt meine Runde machen und die Leute von Sturmwind beschützen, doch viele der Wachen von Sturmwind kämpfen in fremden Landen. Daher mache ich jetzt hier Vertretung und setze Kopfgelder aus, wo ich doch eigentlich lieber auf Patrouille sein würde...');

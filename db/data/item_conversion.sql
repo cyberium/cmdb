@@ -1,0 +1,17 @@
+-- cmdb data: item_conversion (item_id, conversion_kind, expansion_mask, target_item_id)
+INSERT INTO item_conversion VALUES (39878, 'expire', 4, 39883);
+INSERT INTO item_conversion VALUES (44623, 'expire', 4, 44625);
+INSERT INTO item_conversion VALUES (44625, 'expire', 4, 44627);
+INSERT INTO item_conversion VALUES (44626, 'expire', 4, 44629);
+INSERT INTO item_conversion VALUES (44632, 'expire', 4, 44626);
+INSERT INTO item_conversion VALUES (44717, 'expire', 4, 44718);
+INSERT INTO item_conversion VALUES (50335, 'faction', 4, 44133);
+INSERT INTO item_conversion VALUES (50336, 'faction', 4, 44134);
+INSERT INTO item_conversion VALUES (50337, 'faction', 4, 44136);
+INSERT INTO item_conversion VALUES (50338, 'faction', 4, 44135);
+INSERT INTO item_conversion VALUES (50367, 'faction', 4, 44149);
+INSERT INTO item_conversion VALUES (50368, 'faction', 4, 44159);
+INSERT INTO item_conversion VALUES (50369, 'faction', 4, 44150);
+INSERT INTO item_conversion VALUES (50370, 'faction', 4, 44152);
+INSERT INTO item_conversion VALUES (50372, 'faction', 4, 44701);
+INSERT INTO item_conversion VALUES (50373, 'faction', 4, 44702);

@@ -1,0 +1,72 @@
+# Every Sunday (or by hand): consolidate the pending updates into db/ and start the `release` workflow.
+# Nothing happens when updates/ is empty (except by hand with "major": a new major version of the same content).
+# The commit "Release v<version>" is pushed only after every check and the audit of the consolidated base; the commits
+# that added the updates are the change log of the version.
+name: weekly
+
+on:
+  schedule:
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      major:
+        description: "Next major version (v<major+1>.0) instead of the next minor"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  consolidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MAJOR: ${{ inputs.major || false }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Pending updates?
+        id: q
+        run: |
+          n=$(find updates -maxdepth 1 -name '*.sql' | wc -l)
+          echo "pending: $n"
+          if [ "$n" -gt 0 ] || [ "$MAJOR" = "true" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Checks of the database and of the queue
+        if: steps.q.outputs.go == 'true'
+        run: python3 -I tools/check.py -j 4
+
+      - name: Consolidate the queue into db/, check db/
+        if: steps.q.outputs.go == 'true'
+        id: c
+        run: |
+          python3 -I tools/updates.py list > "$RUNNER_TEMP/queue.txt"
+          python3 -I tools/db.py consolidate $([ "$MAJOR" = "true" ] && echo --major)
+          python3 -I tools/db.py check
+          echo "version=$(tr -d '[:space:]' < db/VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push "Release v<version>", start the release
+        if: steps.q.outputs.go == 'true'
+        env:
+          V: ${{ steps.c.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A db updates
+          git commit -q -m "Release v$V" -m "Consolidate the pending updates into db/:" -m "$(head -n -1 "$RUNNER_TEMP/queue.txt")"
+          git push origin HEAD:main
+          gh workflow run release.yml --ref main

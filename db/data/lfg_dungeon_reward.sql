@@ -1,0 +1,16 @@
+-- cmdb data: lfg_dungeon_reward (dungeon_id, max_level, expansion_mask, first_quest_id, other_quest_id)
+INSERT INTO lfg_dungeon_reward VALUES (258, 15, 4, 24881, 24889);
+INSERT INTO lfg_dungeon_reward VALUES (258, 25, 4, 24882, 24890);
+INSERT INTO lfg_dungeon_reward VALUES (258, 34, 4, 24883, 24891);
+INSERT INTO lfg_dungeon_reward VALUES (258, 45, 4, 24884, 24892);
+INSERT INTO lfg_dungeon_reward VALUES (258, 55, 4, 24885, 24893);
+INSERT INTO lfg_dungeon_reward VALUES (258, 60, 4, 24886, 24894);
+INSERT INTO lfg_dungeon_reward VALUES (259, 64, 4, 24887, 24895);
+INSERT INTO lfg_dungeon_reward VALUES (259, 70, 4, 24888, 24896);
+INSERT INTO lfg_dungeon_reward VALUES (260, 70, 4, 24922, 24923);
+INSERT INTO lfg_dungeon_reward VALUES (261, 80, 4, 24790, 24791);
+INSERT INTO lfg_dungeon_reward VALUES (262, 80, 4, 24788, 24789);
+INSERT INTO lfg_dungeon_reward VALUES (285, 80, 4, 25482, NULL);
+INSERT INTO lfg_dungeon_reward VALUES (286, 80, 4, 25484, NULL);
+INSERT INTO lfg_dungeon_reward VALUES (287, 80, 4, 25483, NULL);
+INSERT INTO lfg_dungeon_reward VALUES (288, 80, 4, 25485, NULL);
