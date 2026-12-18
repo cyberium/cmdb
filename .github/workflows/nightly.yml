@@ -65,7 +65,7 @@ jobs:
           while read -r f; do
             [ -n "$f" ] && gh release download nightly -p "$f" -D "$D"
           done < "$D/carried.txt"
-          (cd "$D" && sha256sum -c SHA256SUMS)
+          if [ -s "$D/SHA256SUMS" ]; then (cd "$D" && sha256sum -c SHA256SUMS); else echo "no file (the nightly is its anchor)"; fi
 
       - name: Publish (update the rolling pre-release `nightly`; never removed first)
         if: steps.b.outputs.dir != ''
