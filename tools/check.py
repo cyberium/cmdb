@@ -80,6 +80,8 @@ def steps(args, tmp: Path) -> tuple[list[Step], list[Step], list[Step]]:
              proof=True),
         Step("differences report = the stored overrides; injected differences found (tools/diffs.py)",
              PY + ["tests/test_diffs.py"], proof=True),
+        Step("Pattern A updates written by tools/pattern_a.py change exactly what is asked, canonically",
+             PY + ["tests/test_pattern_a.py"], proof=True),
         Step("db/ equal to the conversion (versions made by the conversion alone)",
              PY + ["tools/db.py", "check", "--conversion", "out/cmdb.sqlite"], conv=True),
         Step("full audit of the conversion (with the sources)", PY + ["tools/audit.py", "out/cmdb.sqlite"], conv=True),

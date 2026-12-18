@@ -2,6 +2,7 @@
 
     python3 -I tools/updates.py list                    # the queue
     python3 -I tools/updates.py check [--base B]        # apply the queue to a copy of the db/ build and prove the rules
+    python3 -I tools/updates.py effect [--base B]       # what the queue changes, as the core of each expansion reads it
 
 An update is a plain SQL file (no header, no comment needed): its explanation is the message of the commit that adds
 it, and the commits of a version are its change log. Rules, checked on every push (a step of tools/check.py):
@@ -206,12 +207,56 @@ def check(base: Path, root: Path = UPDATES, audit: bool = True, verbose: bool = 
         return 0
 
 
+def effect(base: Path, root: Path = UPDATES, examples: int = 3) -> list[str]:
+    """What the queue changes, read as the core of each expansion reads the base (tools/cmdb_read.py), before and after:
+    per table, expansion and column, the number of entities whose value changes, plus entities added or removed."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from cmdb_read import CmdbReader
+    queue = load(root)
+    tables = set()
+    for u in queue:
+        for st in split_statements(u.text):
+            m = DML.match(st)
+            if m:
+                tables.add(m.group(4).removesuffix("_override"))
+    with tempfile.TemporaryDirectory() as tmp:
+        after = Path(tmp) / "after.sqlite"
+        shutil.copyfile(base, after)
+        conn = sqlite3.connect(after, isolation_level=None)
+        conn.execute("PRAGMA foreign_keys = ON")
+        apply_all(conn, root)
+        conn.close()
+        a, b = CmdbReader(base), CmdbReader(after)
+        out = []
+        for t in sorted(tables):
+            kind = a.kind(t)
+            key = [c for c in a.primary_key(t) if c != "expansion_mask"] or [c for c in a.columns(t) if c != "expansion_mask"]
+            for e in ("v", "t", "w"):
+                ra = a.keyed(t, e, key) if kind != "plain" else {tuple(r[c] for c in key): r for r in a.rows(t, e)}
+                rb = b.keyed(t, e, key) if kind != "plain" else {tuple(r[c] for c in key): r for r in b.rows(t, e)}
+                changed = {}
+                for k in ra.keys() & rb.keys():
+                    for c in a.columns(t):
+                        if c != "expansion_mask" and (ra[k][c] != rb[k][c] or type(ra[k][c]) is not type(rb[k][c])):
+                            changed.setdefault(c, []).append((k, ra[k][c], rb[k][c]))
+                for c, lst in sorted(changed.items()):
+                    ex = "; ".join(f"{' '.join(map(str, k))}: {x!r} -> {y!r}" for k, x, y in lst[:examples])
+                    out.append(f"{t} [{e}] {c}: {len(lst)} changed (e.g. {ex})")
+                if ra.keys() - rb.keys():
+                    out.append(f"{t} [{e}]: {len(ra.keys() - rb.keys())} removed (e.g. {sorted(ra.keys() - rb.keys())[:examples]})")
+                if rb.keys() - ra.keys():
+                    out.append(f"{t} [{e}]: {len(rb.keys() - ra.keys())} added (e.g. {sorted(rb.keys() - ra.keys())[:examples]})")
+        return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
     c = sub.add_parser("check")
     c.add_argument("--base", type=Path, default=ROOT / "out/db.sqlite", help="a build of db/ (tools/db.py build)")
+    f = sub.add_parser("effect")
+    f.add_argument("--base", type=Path, default=ROOT / "out/db.sqlite", help="a build of db/ (tools/db.py build)")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "list":
@@ -219,6 +264,10 @@ def main(argv=None) -> int:
             for u in queue:
                 print(f"updates/{u.name}.sql")
             print(f"{len(queue)} pending")
+            return 0
+        if a.cmd == "effect":
+            lines = effect(a.base)
+            print("\n".join(lines) if lines else "the queue changes nothing a core reads")
             return 0
         return check(a.base)
     except UpdateError as ex:
