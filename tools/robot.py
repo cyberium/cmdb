@@ -218,7 +218,8 @@ def pr_files(repo: str, pr: int) -> list[tuple[str, str, str]]:
 def read_head_file(pr: int, head: str, path: str) -> bytes:
     """The file at the head of the pull request, read from git (never checked out); the head must be `head`."""
     ref = f"refs/robot/pr-{pr}"
-    sh(["git", "fetch", "--no-tags", "--depth=1", "origin", f"+refs/pull/{pr}/head:{ref}"], "git fetch of the head")
+    # never --depth: it would make the whole clone shallow, and the schema revision rule needs every commit
+    sh(["git", "fetch", "--no-tags", "origin", f"+refs/pull/{pr}/head:{ref}"], "git fetch of the head")
     got = sh(["git", "rev-parse", ref], "git rev-parse").strip()
     if got != head:
         raise RobotError(f"the head of the pull request is {got[:10]}, not {head[:10]}: it changed meanwhile")
@@ -433,8 +434,9 @@ def apply_compute(pr: int, command: str, repo: str, out: Path) -> int:
     return 0
 
 
-def apply_publish(d: Path, commenter: str, repo: str) -> int:
-    """Write job: checks the computed change without running any SQL of the pull request, commits it, pushes it."""
+def apply_publish(d: Path, commenter: str, repo: str, dry_run: bool = False) -> int:
+    """Write job: checks the computed change without running any SQL of the pull request, commits it, pushes it.
+    dry_run: every check, then stop before the commit (nothing written to GitHub, the change left staged)."""
     res = json.loads((d / "result.json").read_text())
     pr = int(res["pr"])
     pushed = None
@@ -461,6 +463,10 @@ def apply_publish(d: Path, commenter: str, repo: str) -> int:
         if p.returncode:
             raise RobotError("tools/check.py failed on the computed change:\n```\n" + p.stdout[-3000:] + "\n```")
         user = info["user"]
+        if dry_run:
+            print("dry run: every check passed; would commit as", author_of(user["login"], user["id"]), "with:\n"
+                  + commit_message(info.get("title", ""), info.get("body"), repo, pr))
+            return 0
         msg = d / "message.txt"
         msg.write_text(commit_message(info.get("title", ""), info.get("body"), repo, pr))
         sh(["git", "-c", f"user.name={BOT[0]}", "-c", f"user.email={BOT[1]}", "commit", "-q", "--cleanup=verbatim",
@@ -469,6 +475,9 @@ def apply_publish(d: Path, commenter: str, repo: str) -> int:
         sh(["git", "push", "origin", "HEAD:main"], "git push (main moved meanwhile? comment `/apply` again)")
         pushed = sha
     except (RobotError, KeyError, json.JSONDecodeError) as ex:
+        if dry_run:
+            print(f"dry run: not applied: {ex}")
+            return 1
         post_comment(repo, pr, MARKER_APPLY, no_mention(f"**cmdb robot: not applied.**\n\n{ex}"), update=False)
         print(f"pull request #{pr}: not applied: {ex}")
         return 1
@@ -512,6 +521,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("apply-publish")
     p.add_argument("--dir", type=Path, required=True)
     p.add_argument("--commenter", required=True)
+    p.add_argument("--dry-run", action="store_true", help="every check, nothing committed, pushed or posted")
     p.add_argument("--repo", default=repo)
     o = sub.add_parser("old-releases")
     o.add_argument("--keep", type=int, default=10)
@@ -525,7 +535,7 @@ def main(argv=None) -> int:
     if a.cmd == "apply-compute":
         return apply_compute(a.pr, a.command, a.repo, a.out)
     if a.cmd == "apply-publish":
-        return apply_publish(a.dir, a.commenter, a.repo)
+        return apply_publish(a.dir, a.commenter, a.repo, a.dry_run)
     for tag in old_releases(a.repo, a.keep, a.kind):   # nothing when none: never an empty line
         print(tag)
     return 0
