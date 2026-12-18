@@ -124,7 +124,7 @@ In the **same database** as the rest (`spell_*` prefix, dedicated generator modu
 - **Checks.** `tools/check.py` checks what is published, without the source databases: `db/` built and canonical,
   the invariants of the format (`tools/audit.py --invariants`), the updates, and the release tools. It runs on every
   push (workflow `check`) and in every release. `tools/check.py --conversion` adds the conversion and every proof of
-  it (workflow `conversion`, when the code, the model or the tests change).
+  it (workflow `conversion`, on demand only: the database is `db/` now).
 
 ### 4.2 History: the migration engine planned before D62
 

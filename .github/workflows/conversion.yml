@@ -1,16 +1,9 @@
 # The conversion that made v1.0 (generator/): rebuilt from the three official databases at frozen commits and proven
-# value by value, with every counter-proof. Runs when the code, the model or the tests change (they can affect it),
-# and on demand. Until the generator becomes the importer of new official commits, nothing else depends on it.
+# value by value, with every counter-proof. On demand only: the database is db/ now, the conversion is its history.
+# It serves again when the generator is worked on (it becomes the importer of official commits).
 name: conversion
 
 on:
-  push:
-    branches: [main]
-    paths: ["generator/**", "schema/**", "tools/**", "tests/**", "docs/format/**", "db/schema*.sql",
-            ".github/workflows/conversion.yml"]
-  pull_request:
-    paths: ["generator/**", "schema/**", "tools/**", "tests/**", "docs/format/**", "db/schema*.sql",
-            ".github/workflows/conversion.yml"]
   workflow_dispatch:
 
 permissions:
