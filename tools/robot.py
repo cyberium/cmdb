@@ -250,8 +250,9 @@ def set_status(repo: str, sha: str, ok: bool, text: str) -> None:
 
 def status_of(repo: str, sha: str) -> tuple[str | None, str]:
     """(state, description) of the status `cmdb-robot` of a commit, when the robot (github-actions) set it."""
-    out = gh_api(f"repos/{repo}/commits/{sha}/status", "--jq",
-                 f'.statuses[] | select(.context == "{STATUS}") | select(.creator.login == "{BOT[0]}") '
+    # the list of statuses, newest first (the combined /status endpoint gives no creator): the robot's newest one
+    out = gh_api(f"repos/{repo}/commits/{sha}/statuses", "--jq",
+                 f'.[] | select(.context == "{STATUS}") | select(.creator.login == "{BOT[0]}") '
                  '| [.state, .description] | @tsv')
     first = out.splitlines()[0].split("\t", 1) if out.strip() else [None, ""]
     return first[0], (first[1] if len(first) > 1 else "")
