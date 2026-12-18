@@ -1,0 +1,145 @@
+# The human release (D67), by hand only. tools/db.py release raises SS (RR = 00 when the schema is the previous
+# release's, 01 otherwise: computed), opens the series of the week in db/VERSION and archives updates/applied/ into
+# updates/<name>/; after every check the commit "Release CMDB-SS.RR" (listing its updates) is pushed, again from main
+# if it moved. Its files are then built from that commit by tools/release.py: the full base in SQLite, MariaDB,
+# MySQL 8 and PostgreSQL (MariaDB and PostgreSQL imported into throw-away servers and compared cell by cell, MySQL
+# compared offline), the diff from the previous release and, when the previous anchor is a prerelease, the diff from
+# it, in the 4 formats, proven. It becomes the GitHub "latest" release, so a core on the default channel finds it at
+# releases/latest/download/manifest.json; its manifest carries the chain of release diffs and of anchor diffs. Full
+# bases of the 10 newest releases are kept, every diff stays. The nightly then follows the new anchor.
+# Input "initial": the first release of this naming keeps SS.RR (CMDB-01.00, the published v1.0 published again).
+# The tag is pushed by git right after the release commit, while that commit is the head of main (the token of the
+# workflows may only tag the head through the API); the GitHub release is then made on that existing tag. Input
+# "resume" (a tag): publish the release of an existing tag whose publication failed (no new commit).
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      initial:
+        description: "First release of the CMDB-SS.RR naming: keep SS.RR (CMDB-01.00)"
+        type: boolean
+        default: false
+      resume:
+        description: "Publish the release of this existing tag (its publication failed); no new commit"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: anchor
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INITIAL: ${{ inputs.initial || false }}
+      RESUME: ${{ inputs.resume || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: The release, checks, commit "Release <name>", push (again from main if it moved), tag
+        id: c
+        run: |
+          set -o pipefail
+          py="import sys; sys.path.insert(0, 'schema'); import version as V; v = V.read()"
+          if [ -n "$RESUME" ]; then                 # an existing release commit and tag: build and publish it
+            git fetch -q origin "refs/tags/$RESUME:refs/tags/$RESUME" && git checkout -q "refs/tags/$RESUME"
+            [ "$(python3 -I -c "$py; print(V.name(*v, form='tag'))")" = "$RESUME" ] || { echo "$RESUME: not a release commit"; exit 1; }
+            if gh release view "$RESUME" >/dev/null 2>&1; then echo "$RESUME is already published"; exit 1; fi
+            python3 -I tools/check.py -j 4
+            echo "tag=$RESUME" >> "$GITHUB_OUTPUT"
+            echo "dir=out/release/$(python3 -I -c "$py; print(V.name(*v, form='file'))")" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            find updates/applied -maxdepth 1 -name '*.sql' -printf '%f\n' 2>/dev/null | sort > "$RUNNER_TEMP/updates.txt"
+            python3 -I tools/db.py release $([ "$INITIAL" = "true" ] && echo --initial)
+            python3 -I tools/check.py -j 4
+            name=$(python3 -I -c "$py; print(V.name(*v))")
+            git add -A db updates
+            { echo "Release $name"; echo; echo "The updates since the previous anchor:"; echo
+              sed 's/^/- /' "$RUNNER_TEMP/updates.txt"; } > "$RUNNER_TEMP/message.txt"
+            git commit -q --allow-empty --cleanup=verbatim -F "$RUNNER_TEMP/message.txt"
+            if git push origin HEAD:main; then
+              tag=$(python3 -I -c "$py; print(V.name(*v, form='tag'))")
+              git push origin "HEAD:refs/tags/$tag"   # now, while this commit is the head of main
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
+              echo "dir=out/release/$(python3 -I -c "$py; print(V.name(*v, form='file'))")" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "main moved meanwhile (an update was applied): again from main"
+          done
+          echo "main kept moving: no release this time"; exit 1
+
+      - name: Build the release files (full base, diffs from the previous release and anchor, proofs, manifest)
+        run: |
+          mkdir -p "$RUNNER_TEMP/manifests"
+          for t in $(python3 -I tools/release.py --channel release --needs); do
+            gh release download "$t" -p manifest.json -O "$RUNNER_TEMP/manifests/$t.json" 2>/dev/null || true
+          done
+          python3 -I tools/release.py --channel release --commit "$(git rev-parse HEAD)" --keep-work \
+            --offline-proof mysql --manifests "$RUNNER_TEMP/manifests" \
+            --url-base "https://github.com/$GITHUB_REPOSITORY/releases/download"
+
+      - name: Throw-away MariaDB and PostgreSQL servers
+        run: |
+          docker run -d --name cmdb-mariadb -e MARIADB_ROOT_PASSWORD=cmdb -p 3306:3306 mariadb:11.8 \
+            --innodb-buffer-pool-size=2G --max-allowed-packet=256M
+          docker run -d --name cmdb-postgres -e POSTGRES_PASSWORD=cmdb -p 5432:5432 postgres:17 \
+            -c shared_buffers=1GB -c max_wal_size=4GB -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          python3 -m pip install --quiet -r requirements-ci.txt
+          for i in $(seq 90); do docker exec cmdb-mariadb mariadb-admin -uroot -pcmdb ping >/dev/null 2>&1 && break; sleep 2; done
+          for i in $(seq 90); do docker exec cmdb-postgres pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
+          printf '%s\n' '{"mariadb": {"host": "127.0.0.1", "port": 3306, "user": "root", "password": "cmdb"},' \
+            ' "postgresql": {"host": "127.0.0.1", "port": 5432, "user": "postgres", "password": "cmdb",' \
+            '                "default_database": "postgres"}}' > "$RUNNER_TEMP/servers.json"
+
+      - name: MariaDB - import the full base with the server's client, compare every cell
+        env:
+          D: ${{ steps.c.outputs.dir }}
+        run: >-
+          python3 -I tools/server_check.py --server mariadb --config "$RUNNER_TEMP/servers.json" --no-timing
+          --base "$D/work/cmdb.sqlite" --json out/server-check-mariadb.json
+          --load-dump "$D/$(basename "$D")-mariadb.sql.gz"
+          --client "docker exec -i cmdb-mariadb mariadb -uroot -pcmdb {db}"
+
+      - name: PostgreSQL - import the full base with the server's client, compare every cell
+        env:
+          D: ${{ steps.c.outputs.dir }}
+        run: >-
+          python3 -I tools/server_check.py --server postgresql --config "$RUNNER_TEMP/servers.json" --no-timing
+          --base "$D/work/cmdb.sqlite" --json out/server-check-postgresql.json
+          --load-dump "$D/$(basename "$D")-postgresql.sql.gz"
+          --client "docker exec -i cmdb-postgres psql -q -v ON_ERROR_STOP=1 -U postgres -d {db}"
+
+      - name: Publish as the latest release; full bases of the 10 newest releases; the nightly follows
+        env:
+          T: ${{ steps.c.outputs.tag }}
+          D: ${{ steps.c.outputs.dir }}
+        run: |
+          title=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['title'])" "$D/manifest.json")
+          gh release create "$T" "$D"/*.gz "$D/manifest.json" "$D/SHA256SUMS" --verify-tag \
+            --title "$title" --notes-file "$D/NOTES.md" --latest
+          python3 -I tools/robot.py old-releases --kind release --keep 10 | while read -r old; do
+            [ -n "$old" ] || continue              # never `gh release view ""`: that is the newest release
+            gh release view "$old" --json assets --jq '.assets[].name' | grep '\.gz$' | grep -v -- '-from-' \
+              | while read -r a; do echo "deleting the full base $a of $old (its diffs stay)"; gh release delete-asset "$old" "$a" --yes; done
+          done
+          gh workflow run nightly.yml --ref main     # the nightly now starts from this anchor

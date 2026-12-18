@@ -1,0 +1,12 @@
+-- cmdb data: pet_create_spell (creature_id, slot, expansion_mask, spell_id)
+INSERT INTO pet_create_spell VALUES (416, 1, 3, 3110);
+INSERT INTO pet_create_spell VALUES (417, 1, 3, 19505);
+INSERT INTO pet_create_spell VALUES (510, 1, 1, 6873);
+INSERT INTO pet_create_spell VALUES (510, 1, 2, 31707);
+INSERT INTO pet_create_spell VALUES (510, 2, 1, 9672);
+INSERT INTO pet_create_spell VALUES (510, 2, 2, 33395);
+INSERT INTO pet_create_spell VALUES (1860, 1, 3, 3716);
+INSERT INTO pet_create_spell VALUES (1863, 1, 3, 7814);
+INSERT INTO pet_create_spell VALUES (5807, 1, 3, 17254);
+INSERT INTO pet_create_spell VALUES (15352, 1, 2, 36213);
+INSERT INTO pet_create_spell VALUES (15429, 1, 3, 25163);

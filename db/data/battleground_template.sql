@@ -1,0 +1,14 @@
+-- cmdb data: battleground_template (id)
+INSERT INTO battleground_template VALUES (1);
+INSERT INTO battleground_template VALUES (2);
+INSERT INTO battleground_template VALUES (3);
+INSERT INTO battleground_template VALUES (4);
+INSERT INTO battleground_template VALUES (5);
+INSERT INTO battleground_template VALUES (6);
+INSERT INTO battleground_template VALUES (7);
+INSERT INTO battleground_template VALUES (8);
+INSERT INTO battleground_template VALUES (9);
+INSERT INTO battleground_template VALUES (10);
+INSERT INTO battleground_template VALUES (11);
+INSERT INTO battleground_template VALUES (30);
+INSERT INTO battleground_template VALUES (32);

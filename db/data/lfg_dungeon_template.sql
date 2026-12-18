@@ -1,0 +1,21 @@
+-- cmdb data: lfg_dungeon_template (dungeon_id, expansion_mask, name, pos_x, pos_y, pos_z, orientation)
+INSERT INTO lfg_dungeon_template VALUES (18, 4, 'Scarlet Monastery - Graveyard', 1688.99, 1053.48, 18.6775, 0.00117);
+INSERT INTO lfg_dungeon_template VALUES (26, 4, 'Maraudon - Orange Crystals', 1019.69, -458.31, -43.43, 0.31);
+INSERT INTO lfg_dungeon_template VALUES (30, 4, 'Blackrock Depths - Prison', 456.929, 34.0923, -68.0896, 4.71239);
+INSERT INTO lfg_dungeon_template VALUES (34, 4, 'Dire Maul - East', 44.4499, -154.822, -2.71201, 0.0);
+INSERT INTO lfg_dungeon_template VALUES (36, 4, 'Dire Maul - West', -62.9658, 159.867, -3.46206, 3.14788);
+INSERT INTO lfg_dungeon_template VALUES (38, 4, 'Dire Maul - North', 255.249, -16.0561, -2.58737, 4.7);
+INSERT INTO lfg_dungeon_template VALUES (40, 4, 'Stratholme - Main Gate', 3395.09, -3380.25, 142.702, 0.1);
+INSERT INTO lfg_dungeon_template VALUES (163, 4, 'Scarlet Monastery - Armory', 1610.83, -323.433, 18.6738, 6.28022);
+INSERT INTO lfg_dungeon_template VALUES (164, 4, 'Scarlet Monastery - Cathedral', 855.683, 1321.5, 18.6709, 0.001747);
+INSERT INTO lfg_dungeon_template VALUES (165, 4, 'Scarlet Monastery - Library', 255.346, -209.09, 18.6773, 6.26656);
+INSERT INTO lfg_dungeon_template VALUES (255, 4, 'Halls of Reflection (Normal)', 5239.01, 1932.64, 707.695, 0.800565);
+INSERT INTO lfg_dungeon_template VALUES (256, 4, 'Halls of Reflection (Heroic)', 5239.01, 1932.64, 707.695, 0.800565);
+INSERT INTO lfg_dungeon_template VALUES (272, 4, 'Maraudon - Purple Crystals', 752.91, -616.53, -33.11, 1.37);
+INSERT INTO lfg_dungeon_template VALUES (273, 4, 'Maraudon - Pristine Waters', 495.702, 17.3372, -96.3128, 3.11854);
+INSERT INTO lfg_dungeon_template VALUES (274, 4, 'Stratholme - Service Entrance', 3593.15, -3646.56, 138.5, 5.33);
+INSERT INTO lfg_dungeon_template VALUES (276, 4, 'Blackrock Depths - Upper City', 456.929, 34.0923, -68.0896, 4.71239);
+INSERT INTO lfg_dungeon_template VALUES (285, 4, 'The Headless Horseman', 1797.52, 1347.38, 18.8876, 3.142);
+INSERT INTO lfg_dungeon_template VALUES (286, 4, 'The Frost Lord Ahune', -100.396, -95.9996, -4.28423, 4.71239);
+INSERT INTO lfg_dungeon_template VALUES (287, 4, 'Coren Direbrew', 897.495, -141.976, -49.7563, 2.1255);
+INSERT INTO lfg_dungeon_template VALUES (288, 4, 'The Crown Chemical Co.', -238.075, 2166.43, 88.853, 1.13446);

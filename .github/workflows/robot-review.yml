@@ -1,0 +1,103 @@
+# The robot reviews every update pull request (D66): one new file updates/pending/<name>.sql, checked against main
+# (shape, rows, domains, foreign keys, normalization, independent proof, audit) and compared with the latest stable
+# version and with main by the report of implications. Its verdict is a comment on the pull request, updated at
+# every push, and the commit status `cmdb-robot` of the reviewed commit (required by `/apply <sha>`).
+# The code of main runs (pull_request_target): the pull request is never checked out and none of its code runs.
+# Job review (read-only token): its SQL file is read from git as data and run only by tools/updates.py, under its
+# SQLite authorizer, in a process without any token. Job comment (write token, never runs that SQL): posts the verdict
+# when the pull request is still at the reviewed commit. A pull request that touches nothing under updates/ is not an
+# update: no review (the workflow `check` applies).
+name: robot-review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+  issue_comment:                  # a maintainer's `/review`: a new review (e.g. after main moved)
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'pull_request_target' || (github.event.issue.pull_request
+      && startsWith(github.event.comment.body, '/review')
+      && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:                  # job level: only a real review (not every comment) replaces a running one
+      group: robot-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      TEAM: ${{ contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association || github.event.issue.author_association) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Head of the pull request (a `/review` command)
+        if: env.HEAD == ''
+        run: echo "HEAD=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)" >> "$GITHUB_ENV"
+
+      - name: Review the update (no write access)
+        run: |
+          python3 -I tools/robot.py review --pr "$PR" --head "$HEAD" $([ "$TEAM" = "true" ] && echo --team) \
+            || echo "refused (see the comment)"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: robot-review-${{ github.event.pull_request.number || github.event.issue.number }}
+          path: |
+            out/robot/robot.json
+            out/robot/comment.md
+            out/robot/check.json
+            out/robot/report.md
+            out/robot/report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  comment:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      statuses: write
+      actions: write              # a mergeable update of the team: start robot-apply
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TEAM: ${{ contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association || github.event.issue.author_association) }}
+      AUTHOR: ${{ github.event.pull_request.user.login || github.event.issue.user.login }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: robot-review-${{ github.event.pull_request.number || github.event.issue.number }}
+          path: ${{ runner.temp }}/review
+
+      - name: Post the verdict, set the commit status
+        run: python3 -I tools/robot.py post-review --dir "$RUNNER_TEMP/review" $([ "$TEAM" = "true" ] && echo --author "$AUTHOR")

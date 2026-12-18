@@ -1,0 +1,4 @@
+# Drivers of tools/server_check.py (real MariaDB / PostgreSQL servers: the release workflow, or the local test servers).
+# The generator, the loaders and every other check use the Python standard library only.
+PyMySQL==1.2.4
+psycopg[binary]==3.3.10

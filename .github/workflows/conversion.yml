@@ -1,0 +1,42 @@
+# The conversion that made v1.0 (generator/): rebuilt from the three official databases at frozen commits and proven
+# value by value, with every counter-proof. On demand only: the database is db/ now, the conversion is its history.
+# It serves again when the generator is worked on (it becomes the importer of official commits).
+name: conversion
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conversion-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conversion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0          # the tags and the history: the schema revision rule (D67) reads them
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Cache the official repositories (frozen commits, tools/sources.py)
+        uses: actions/cache@v6
+        with:
+          path: out/repos
+          key: repos-${{ hashFiles('tools/sources.py') }}
+
+      - name: Sources (InstallFullDB.sh of the three databases replayed at the frozen commits)
+        run: python3 -I generator/load_sources.py
+
+      - name: Translation sub-folders
+        run: python3 -I generator/load_locales.py
+
+      - name: The database and the conversion, every check and counter-proof
+        run: python3 -I tools/check.py --conversion -j 4

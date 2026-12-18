@@ -1,0 +1,132 @@
+# Every Sunday (or by hand), D67: when updates were applied since the latest anchor (release or prerelease), the
+# prerelease CMDB-SS.RR-AASS (AASS = the ISO week). tools/db.py prerelease opens the series of the week in db/VERSION
+# and archives updates/applied/ into updates/<name>/; after every check the commit "Prerelease <name>" (listing its
+# updates) is pushed, again from main if it moved. Its files are then built from that commit by tools/release.py: the
+# full base in SQLite, MariaDB, MySQL 8 and PostgreSQL (MariaDB and PostgreSQL imported into throw-away servers and
+# compared cell by cell, MySQL compared offline) and the diff from the previous anchor in the 4 formats, proven. It is
+# published as a GitHub prerelease, tagged with its name, never "latest". Full bases of the 4 newest prereleases are
+# kept, every diff stays. Nothing happens when no update was applied, or when the series of the week is open already
+# (a release earlier that week: its updates wait for the next Sunday). The nightly then follows the new anchor.
+name: prerelease
+
+on:
+  schedule:
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: anchor
+  cancel-in-progress: false
+
+jobs:
+  prerelease:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Prerelease of the week, checks, commit "Prerelease <name>", push (again from main if it moved)
+        id: c
+        run: |
+          set -o pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            find updates/applied -maxdepth 1 -name '*.sql' -printf '%f\n' 2>/dev/null | sort > "$RUNNER_TEMP/updates.txt"
+            rc=0; python3 -I tools/db.py prerelease || rc=$?
+            if [ "$rc" -eq 3 ]; then echo "no prerelease this week"; exit 0; fi
+            if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+            python3 -I tools/check.py -j 4
+            py="import sys; sys.path.insert(0, 'schema'); import version as V; v = V.read_series()"
+            name=$(python3 -I -c "$py; print(V.name(*v))")
+            git add -A db updates
+            { echo "Prerelease $name"; echo; echo "The updates of this prerelease:"; echo; sed 's/^/- /' "$RUNNER_TEMP/updates.txt"; } \
+              > "$RUNNER_TEMP/message.txt"
+            git commit -q --cleanup=verbatim -F "$RUNNER_TEMP/message.txt"
+            if git push origin HEAD:main; then
+              tag=$(python3 -I -c "$py; print(V.name(*v, form='tag'))")
+              git push origin "HEAD:refs/tags/$tag"   # now, while this commit is the head of main (the token of
+                                                      # the workflows may only tag the head through the API)
+              echo "go=true" >> "$GITHUB_OUTPUT"
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
+              echo "dir=out/release/$(python3 -I -c "$py; print(V.name(*v, form='file'))")" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "main moved meanwhile (an update was applied): again from main"
+          done
+          echo "main kept moving: no prerelease this time"; exit 1
+
+      - name: Build the prerelease files (full base, diff from the previous anchor, proofs, manifest)
+        if: steps.c.outputs.go == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/manifests"
+          for t in $(python3 -I tools/release.py --channel prerelease --needs); do
+            gh release download "$t" -p manifest.json -O "$RUNNER_TEMP/manifests/$t.json" 2>/dev/null || true
+          done
+          python3 -I tools/release.py --channel prerelease --commit "$(git rev-parse HEAD)" --keep-work \
+            --offline-proof mysql --manifests "$RUNNER_TEMP/manifests" \
+            --url-base "https://github.com/$GITHUB_REPOSITORY/releases/download"
+
+      - name: Throw-away MariaDB and PostgreSQL servers
+        if: steps.c.outputs.go == 'true'
+        run: |
+          docker run -d --name cmdb-mariadb -e MARIADB_ROOT_PASSWORD=cmdb -p 3306:3306 mariadb:11.8 \
+            --innodb-buffer-pool-size=2G --max-allowed-packet=256M
+          docker run -d --name cmdb-postgres -e POSTGRES_PASSWORD=cmdb -p 5432:5432 postgres:17 \
+            -c shared_buffers=1GB -c max_wal_size=4GB -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          python3 -m pip install --quiet -r requirements-ci.txt
+          for i in $(seq 90); do docker exec cmdb-mariadb mariadb-admin -uroot -pcmdb ping >/dev/null 2>&1 && break; sleep 2; done
+          for i in $(seq 90); do docker exec cmdb-postgres pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
+          printf '%s\n' '{"mariadb": {"host": "127.0.0.1", "port": 3306, "user": "root", "password": "cmdb"},' \
+            ' "postgresql": {"host": "127.0.0.1", "port": 5432, "user": "postgres", "password": "cmdb",' \
+            '                "default_database": "postgres"}}' > "$RUNNER_TEMP/servers.json"
+
+      - name: MariaDB - import the full base with the server's client, compare every cell
+        if: steps.c.outputs.go == 'true'
+        env:
+          D: ${{ steps.c.outputs.dir }}
+        run: >-
+          python3 -I tools/server_check.py --server mariadb --config "$RUNNER_TEMP/servers.json" --no-timing
+          --base "$D/work/cmdb.sqlite" --json out/server-check-mariadb.json
+          --load-dump "$D/$(basename "$D")-mariadb.sql.gz"
+          --client "docker exec -i cmdb-mariadb mariadb -uroot -pcmdb {db}"
+
+      - name: PostgreSQL - import the full base with the server's client, compare every cell
+        if: steps.c.outputs.go == 'true'
+        env:
+          D: ${{ steps.c.outputs.dir }}
+        run: >-
+          python3 -I tools/server_check.py --server postgresql --config "$RUNNER_TEMP/servers.json" --no-timing
+          --base "$D/work/cmdb.sqlite" --json out/server-check-postgresql.json
+          --load-dump "$D/$(basename "$D")-postgresql.sql.gz"
+          --client "docker exec -i cmdb-postgres psql -q -v ON_ERROR_STOP=1 -U postgres -d {db}"
+
+      - name: Publish as a prerelease (never "latest"); full bases of the 4 newest prereleases; the nightly follows
+        if: steps.c.outputs.go == 'true'
+        env:
+          T: ${{ steps.c.outputs.tag }}
+          D: ${{ steps.c.outputs.dir }}
+        run: |
+          title=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['title'])" "$D/manifest.json")
+          gh release create "$T" "$D"/*.gz "$D/manifest.json" "$D/SHA256SUMS" --verify-tag \
+            --title "$title" --notes-file "$D/NOTES.md" --prerelease --latest=false
+          python3 -I tools/robot.py old-releases --kind prerelease --keep 4 | while read -r old; do
+            [ -n "$old" ] || continue              # never `gh release view ""`: that is the newest release
+            gh release view "$old" --json assets --jq '.assets[].name' | grep '\.gz$' | grep -v -- '-from-' \
+              | while read -r a; do echo "deleting the full base $a of $old (its diffs stay)"; gh release delete-asset "$old" "$a" --yes; done
+          done
+          gh workflow run nightly.yml --ref main     # the nightly now starts from this anchor

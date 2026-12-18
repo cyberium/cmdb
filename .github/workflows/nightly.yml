@@ -1,0 +1,96 @@
+# The nightly state (D67): CMDB-SS.RR-AASS.NNNN, db/ with the NNNN updates applied since the latest anchor (release or
+# prerelease). Started by the robot after each applied update (workflow robot-apply), by the workflows release and
+# prerelease after a new anchor (NNNN = 0000: the manifest points to it), by a push that changes db/schema.sql, or by
+# hand. The rolling pre-release `nightly` holds the cumulative diff from the anchor and every incremental diff since it,
+# in the 4 formats, each proven (origin + diff = target, cell by cell) by tools/release.py; when the schema differs
+# from the anchor's, the full base instead of the cumulative diff (no diff crosses a schema change). A server on the
+# nightly channel follows releases/download/nightly/manifest.json, a server on the prerelease channel its `anchor`.
+name: nightly
+
+on:
+  push:
+    branches: [main]
+    paths: [db/schema.sql]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: A series open, its anchor published?
+        id: q
+        run: |
+          if python3 -I tools/release.py --channel nightly --needs > "$RUNNER_TEMP/needs.txt"; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no nightly now (see above): the anchor of the series starts it"
+          fi
+
+      - name: Build the nightly files (cumulative and incremental diffs; the full base after a schema change), proven
+        if: steps.q.outputs.go == 'true'
+        id: b
+        run: |
+          mkdir -p "$RUNNER_TEMP/manifests"
+          gh release download nightly -p manifest.json -O "$RUNNER_TEMP/manifests/nightly.json" 2>/dev/null || true
+          rm -rf out/release
+          python3 -I tools/release.py --channel nightly --commit "$(git rev-parse HEAD)" \
+            --manifests "$RUNNER_TEMP/manifests" --url-base "https://github.com/$GITHUB_REPOSITORY/releases/download"
+          d=$(find out/release -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          if [ -n "$d" ]; then echo "dir=$d" >> "$GITHUB_OUTPUT"; else echo "nothing to publish"; fi
+
+      - name: Carry the incremental diffs already published, check every file
+        if: steps.b.outputs.dir != ''
+        env:
+          D: ${{ steps.b.outputs.dir }}
+        run: |
+          while read -r f; do
+            [ -n "$f" ] && gh release download nightly -p "$f" -D "$D"
+          done < "$D/carried.txt"
+          (cd "$D" && sha256sum -c SHA256SUMS)
+
+      - name: Publish (update the rolling pre-release `nightly`; never removed first)
+        if: steps.b.outputs.dir != ''
+        env:
+          D: ${{ steps.b.outputs.dir }}
+        run: |
+          git fetch -q origin main
+          if [ "$(git show origin/main:db/VERSION)" != "$(cat db/VERSION)" ]; then
+            echo "a new anchor or schema revision was made meanwhile: this nightly is out of date, not published"; exit 0
+          fi
+          title=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['title'])" "$D/manifest.json")
+          head=$(git rev-parse HEAD)
+          shopt -s nullglob
+          files=("$D"/*.gz)
+          if gh release view nightly >/dev/null 2>&1; then
+            [ ${#files[@]} -gt 0 ] && gh release upload nightly "${files[@]}" --clobber
+            gh release upload nightly "$D/manifest.json" "$D/SHA256SUMS" --clobber
+            keep=$( (cd "$D" && ls *.gz manifest.json SHA256SUMS 2>/dev/null) )
+            gh release view nightly --json assets --jq '.assets[].name' | while read -r a; do
+              grep -qxF "$a" <<< "$keep" || gh release delete-asset nightly "$a" --yes
+            done
+            git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$head:refs/tags/nightly"
+            gh release edit nightly --title "$title" --notes-file "$D/NOTES.md" --prerelease --latest=false
+          else                                     # the tag by git first: the API may only tag the head of main
+            git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$head:refs/tags/nightly"
+            gh release create nightly "${files[@]}" "$D/manifest.json" "$D/SHA256SUMS" --verify-tag \
+              --prerelease --latest=false --title "$title" --notes-file "$D/NOTES.md"
+          fi
