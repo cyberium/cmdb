@@ -146,6 +146,17 @@ def run() -> list[str]:
     problems += [f"commit_message: {x}" for x in message_failures(R.commit_message)]
     problems += [f"compose: {x}" for x in compose_failures(R.compose)]
     problems += [f"parse_command: {x}" for x in command_failures(R.parse_command)]
+    import contextlib, io
+    saved = R.old_releases
+    try:                       # no old release: no output at all (an empty line made `gh release view ""` pick the newest)
+        R.old_releases = lambda repo, keep, kind="release": []
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            R.main(["old-releases", "--keep", "10"])
+        if out.getvalue() != "":
+            problems.append(f"old-releases prints {out.getvalue()!r} when there is no old release")
+    finally:
+        R.old_releases = saved
     e = "0123456789abcdef" * 4
     if R.reviewed_effect(R.status_text(True, e)) != e[:16] or R.reviewed_effect(R.status_text(False, e)) is not None:
         problems.append("the effect is not carried by the status of a mergeable review only")

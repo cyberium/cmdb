@@ -525,7 +525,8 @@ def main(argv=None) -> int:
         return apply_compute(a.pr, a.command, a.repo, a.out)
     if a.cmd == "apply-publish":
         return apply_publish(a.dir, a.commenter, a.repo)
-    print("\n".join(old_releases(a.repo, a.keep, a.kind)))
+    for tag in old_releases(a.repo, a.keep, a.kind):   # nothing when none: never an empty line
+        print(tag)
     return 0
 
 

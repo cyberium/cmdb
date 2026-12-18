@@ -125,6 +125,7 @@ jobs:
           gh release create "$T" "$D"/*.gz "$D/manifest.json" "$D/SHA256SUMS" --verify-tag \
             --title "$title" --notes-file "$D/NOTES.md" --prerelease --latest=false
           python3 -I tools/robot.py old-releases --kind prerelease --keep 4 | while read -r old; do
+            [ -n "$old" ] || continue              # never `gh release view ""`: that is the newest release
             gh release view "$old" --json assets --jq '.assets[].name' | grep '\.gz$' | grep -v -- '-from-' \
               | while read -r a; do echo "deleting the full base $a of $old (its diffs stay)"; gh release delete-asset "$old" "$a" --yes; done
           done
