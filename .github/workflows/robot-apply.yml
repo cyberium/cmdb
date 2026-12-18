@@ -1,0 +1,88 @@
+# A maintainer comments `/apply <sha>` on an update pull request, naming the commit reviewed by the robot (D66).
+# Job compute (read-only token, the only one that runs the SQL of the pull request, by tools/updates.py under its SQLite
+# authorizer): the head must be <sha> with a successful review (commit status cmdb-robot), never applied before;
+# the update is applied to db/ (db/data rewritten, file moved to updates/applied/<NNNN>_<name>.sql) and every check of
+# the database runs; the change of db/ and updates/ is handed over as a patch.
+# Job publish (write token, never runs that SQL): the commenter must have write access, main must not have moved, the
+# patch may only add that one file and change db/data/; every check again; one commit authored by the author of the
+# pull request (message: its title and body, then "Closes <repo>#N"), pushed to main, the pull request closed; then
+# the nightly diffs (workflow `nightly`). Refused or failed: a comment with the reasons, nothing pushed.
+# The code of main runs (issue_comment): the pull request is never checked out.
+name: robot-apply
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  compute:
+    if: >-
+      github.event.issue.pull_request && startsWith(github.event.comment.body, '/apply')
+      && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.issue.number }}
+      COMMAND: ${{ github.event.comment.body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Apply the update to db/ and check (no write access)
+        run: |
+          git remote set-url origin "https://github.com/$GITHUB_REPOSITORY.git"
+          python3 -I tools/robot.py apply-compute --pr "$PR" --command "$COMMAND"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: robot-apply-${{ github.event.issue.number }}
+          path: out/robot/apply/
+          retention-days: 7
+
+  publish:
+    needs: compute
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMMENTER: ${{ github.event.comment.user.login }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: robot-apply-${{ github.event.issue.number }}
+          path: ${{ runner.temp }}/apply
+
+      - name: Check the computed change, commit, push, close the pull request
+        run: python3 -I tools/robot.py apply-publish --dir "$RUNNER_TEMP/apply" --commenter "$COMMENTER"
+
+      - name: Publish the nightly diffs
+        run: gh workflow run nightly.yml --ref main

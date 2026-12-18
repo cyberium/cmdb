@@ -345,7 +345,7 @@ INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_fl
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 12, 4096, 'pvp', 36, 68719476736, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 13, 8192, 'silenced', 13, 8192, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 14, 16384, 'persuaded', 34, 17179869184, 'mapped');
-INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 15, 32768, 'swimming', 15, 32768, 'mapped');
+INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 15, 32768, 'can_swim', 15, 32768, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 16, 65536, 'untargetable', 16, 65536, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 17, 131072, 'pacified', 17, 131072, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 1, 'creature_spawn_data_template.UnitFlags', 'bit', 18, 262144, 'stunned', 18, 262144, 'mapped');
@@ -377,7 +377,7 @@ INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_fl
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 12, 4096, 'pvp', 36, 68719476736, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 13, 8192, 'silenced', 13, 8192, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 14, 16384, 'persuaded', 34, 17179869184, 'mapped');
-INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 15, 32768, 'swimming', 15, 32768, 'mapped');
+INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 15, 32768, 'can_swim', 15, 32768, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 16, 65536, 'untargetable', 16, 65536, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 17, 131072, 'pacified', 17, 131072, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 2, 'creature_spawn_data_template.UnitFlags', 'bit', 18, 262144, 'stunned', 18, 262144, 'mapped');
@@ -409,7 +409,7 @@ INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_fl
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 12, 4096, 'pvp_deprecated', 12, 4096, 'client_only');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 13, 8192, 'silenced', 13, 8192, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 14, 16384, 'cannot_swim', 14, 16384, 'client_only');
-INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 15, 32768, 'swimming', 15, 32768, 'mapped');
+INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 15, 32768, 'can_swim', 15, 32768, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 16, 65536, 'untargetable', 16, 65536, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 17, 131072, 'pacified', 17, 131072, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_spawn_template_version', 'unit_flags', 4, 'creature_spawn_data_template.UnitFlags', 'bit', 18, 262144, 'stunned', 18, 262144, 'mapped');
@@ -1361,7 +1361,7 @@ INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'crea
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 11, 2048, 'pet_in_combat', 11, 2048, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 13, 8192, 'silenced', 13, 8192, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 14, 16384, 'persuaded', 34, 17179869184, 'mapped');
-INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 15, 32768, 'swimming', 15, 32768, 'mapped');
+INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 15, 32768, 'can_swim', 15, 32768, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 16, 65536, 'untargetable', 16, 65536, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 17, 131072, 'pacified', 17, 131072, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 1, 'creature_template.UnitFlags', 'bit', 18, 262144, 'stunned', 18, 262144, 'mapped');
@@ -1392,7 +1392,7 @@ INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'crea
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 11, 2048, 'pet_in_combat', 11, 2048, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 13, 8192, 'silenced', 13, 8192, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 14, 16384, 'persuaded', 34, 17179869184, 'mapped');
-INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 15, 32768, 'swimming', 15, 32768, 'mapped');
+INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 15, 32768, 'can_swim', 15, 32768, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 16, 65536, 'untargetable', 16, 65536, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 17, 131072, 'pacified', 17, 131072, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 2, 'creature_template.UnitFlags', 'bit', 18, 262144, 'stunned', 18, 262144, 'mapped');
@@ -1424,7 +1424,7 @@ INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'crea
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 12, 4096, 'pvp_deprecated', 12, 4096, 'client_only');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 13, 8192, 'silenced', 13, 8192, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 14, 16384, 'cannot_swim', 14, 16384, 'client_only');
-INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 15, 32768, 'swimming', 15, 32768, 'mapped');
+INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 15, 32768, 'can_swim', 15, 32768, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 16, 65536, 'untargetable', 16, 65536, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 17, 131072, 'pacified', 17, 131072, 'mapped');
 INSERT INTO meta_flag_legacy VALUES ('creature_template', 'unit_flags', 4, 'creature_template.UnitFlags', 'bit', 18, 262144, 'stunned', 18, 262144, 'mapped');

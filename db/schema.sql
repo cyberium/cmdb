@@ -96,17 +96,18 @@ CREATE TABLE meta_expansion (
     UNIQUE (code)
 );
 
--- Identity of the base (D62, D64): version, channel and content fingerprint, compared by a core with the manifest
--- of the latest release of its major (v<major>/latest.json). Written as a local build, completed by tools/release.py.
+-- Identity of the base (D62, D67): its state CMDB-SS.RR[-AASS[.NNNN]], channel and content fingerprint, compared
+-- by a core with the manifest of its channel. Written as a local build, completed by tools/release.py.
 -- source: db_version (replaced, D62/D64)
 CREATE TABLE meta_release (
     release_id INTEGER NOT NULL CHECK (release_id = 1),  -- always 1: a single row
-    version_major INTEGER NOT NULL CHECK (version_major >= 1),  -- db/VERSION: a core reads its own major only
-    version_minor INTEGER NOT NULL CHECK (version_minor >= 0),  -- db/VERSION: one more at each consolidation
-    channel VARCHAR(8) NOT NULL CHECK (channel IN ('dev', 'nightly', 'stable')),  -- 'stable' = db/ of a version, 'nightly' = db/ + pending updates, 'dev' = a local build
+    version_major INTEGER NOT NULL CHECK (version_major >= 1),  -- SS of CMDB-SS.RR-AASS.NNNN: + 1 at each human release
+    version_minor INTEGER NOT NULL CHECK (version_minor >= 0),  -- RR: the schema revision within SS
+    prerelease_week INTEGER CHECK (prerelease_week >= 0),  -- AASS: the week of the series (prerelease, nightly); NULL in a release
+    channel VARCHAR(10) NOT NULL CHECK (channel IN ('dev', 'release', 'prerelease', 'nightly')),  -- 'release' (by hand), 'prerelease' (Sunday), 'nightly' (each applied update), 'dev' = a local build
     build_date VARCHAR(20),  -- ISO-8601 UTC, NULL in a local build
     title VARCHAR(80) NOT NULL,
-    pending_updates INTEGER NOT NULL CHECK (pending_updates >= 0),  -- updates of updates/ applied (nightly only)
+    pending_updates INTEGER NOT NULL CHECK (pending_updates >= 0),  -- NNNN: updates applied since the latest anchor (nightly); 0 otherwise
     content_sha256 VARCHAR(64),  -- fingerprint of every table but this one (tools/release.py)
     commit_sha VARCHAR(40),  -- commit of the cmdb repository the release was built from
     PRIMARY KEY (release_id)

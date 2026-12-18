@@ -2,10 +2,20 @@
 
 ## Two kinds of changes
 
-1. **Content**: a wrong or missing value (faction, stats, loot, quest text, a gossip...). Add an update in
-   `updates/<name>.sql`, plain SQL, one commit per update. The commit message explains it: what is wrong, the
-   evidence, a link ([updates/README.md](updates/README.md)). The database itself (`db/`) changes only when the
-   updates are consolidated, every week or by the maintainer.
+1. **Content**: a wrong or missing value (faction, stats, loot, quest text, a gossip...). Open a pull request that
+   adds **one file**, `updates/pending/<name>.sql`, and nothing else ([updates/README.md](updates/README.md)):
+   - free SQL, `INSERT` / `UPDATE` / `DELETE` only. To change one expansion only, write through the view
+     `<table>_by_expansion` (one row per key and expansion, `expansion_code` = `'vanilla'`, `'tbc'` or `'wotlk'`).
+     You never handle `expansion_mask` or `override_mask`: the robot recomputes the canonical storage of what you
+     touched, and proves that each core reads exactly what you wrote;
+   - the title and body of the pull request explain it: what is wrong, the evidence, a link. They become the commit
+     message;
+   - the robot (no model) checks it against `main` and posts the implications: refused with reasons, or mergeable
+     (commit status `cmdb-robot` on the commit it reviewed);
+   - the maintainer applies it by commenting `/apply <sha>`, naming that reviewed commit (if `main` moved and the update now changes other rows, the robot refuses: `/review` gives a new review). A job without write access
+     runs the SQL, rewrites `db/data/` and moves the file to `updates/applied/<NNNN>_<name>.sql`. A job with write
+     access, which never runs that SQL, checks the patch, runs the checks again and pushes one commit authored by
+     you. Every Sunday, the applied updates become a prerelease (`updates/CMDB-SS.RR-AASS/`).
 2. **Format or tools**: the schema, the checks, the release. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
    the format specification ([docs/format/](docs/format/README.md)) first, and open an issue to discuss a change of
    direction.
@@ -19,8 +29,8 @@
     dialects. Never edit those files by hand.
   - Describe every new column in `schema/descriptions.py`: meaning, unit, values, NULL, proof. Then run
     `python3 -I tools/spec.py`, which regenerates `docs/format/`.
-  - A change that a core of the current major can no longer read needs a new major version
-    (`tools/db.py consolidate --major`).
+  - A change of `db/schema.sql` raises the schema revision RR in the same commit (`tools/db.py schema-revision`):
+    `tools/check.py` refuses a schema that differs from the published states of the same `SS.RR` (D67).
 - **Portable SQL**: the types are `INTEGER`, `BIGINT`, `DOUBLE PRECISION`, `TEXT` and `VARCHAR(n)`. No reserved word
   (MySQL 8, MariaDB, PostgreSQL), `snake_case`, and an index for every foreign key.
 - Python 3.13 and the standard library only. Code, comments and docs are in English. A check never imports the code
@@ -29,7 +39,7 @@
 ## Before you submit
 
 ```sh
-python3 -I tools/db.py build && python3 -I tools/updates.py check   # an update: enough on its own
+python3 -I tools/db.py build && python3 -I tools/updates.py check updates/pending/<name>.sql   # an update
 python3 -I tools/check.py                                             # the database: must be all green
 python3 -I tools/check.py --conversion                                # code, model or tests changed: + the conversion
 ```

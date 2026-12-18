@@ -1,12 +1,14 @@
-"""The database itself: db/ (D64). The repository is the database; updates/ holds the pending changes.
+"""The database itself: db/ (D64, D66). The repository is the database, always current; updates/ holds its history.
 
     python3 -I tools/db.py build [--out out/db.sqlite]    # db/ -> a SQLite base (a local build of db/VERSION)
     python3 -I tools/db.py check [--conversion BASE]      # db/ canonical; versions of the conversion alone: equal to it
-    python3 -I tools/db.py consolidate [--major] [--allow-empty]   # apply updates/ into db/, next version
-    python3 -I tools/db.py dump --from BASE               # rewrite db/data/ from a SQLite base (used once, v1.0)
+    python3 -I tools/db.py release [--initial] [--date D] # a human release: SS + 1, its series opens (D67)
+    python3 -I tools/db.py prerelease [--date D]          # the Sunday prerelease: a new series SS.RR-AASS
+    python3 -I tools/db.py schema-revision                # RR + 1, with a change of db/schema.sql
+    python3 -I tools/db.py dump --from BASE               # rewrite db/data/ from a SQLite base
 
 db/:
-    VERSION                MAJOR.MINOR of the base (schema/version.py)
+    VERSION                SS.RR-AASS: the version and the week of the current series (schema/version.py)
     schema.sql             SQLite DDL, generated from the model schema/ by schema/build.py (with its contract rows),
                            and its dialects schema.mariadb.sql / schema.postgresql.sql
     data/<table>.sql       one file per non-empty table; the *_locale tables have one file per locale,
@@ -19,18 +21,26 @@ the schema (meta_expansion, meta_id_range, meta_override_column). Each file is v
 `tools/db.py build`: it parses the values itself, because SQLite's own text-to-double conversion is not always
 correctly rounded (3.60524 is read as 3.6052400000000002; Python, MariaDB and PostgreSQL read it exactly).
 
-Consolidation (every week by the workflow `weekly`, or by hand): build db/, apply the queue (tools/updates.py: content
-only, every statement changes rows, foreign keys intact, independent updates), audit the result, rewrite db/data/,
-delete the applied updates, and raise db/VERSION (minor; --major: next major, chosen by the maintainer). The commit
-that follows is the release; the commits that added the updates are its change log.
+db/ changes through updates applied one at a time (tools/updates.py apply: db/data rewritten, the update moved to
+updates/applied/<NNNN>_<name>.sql). Its state is the nightly CMDB-SS.RR-AASS.NNNN, NNNN = the files of updates/applied/
+(D67). The anchors move updates/applied/ to updates/<their name>/ (their change log) and rewrite db/VERSION:
+  release          by hand (workflow `release`): SS + 1; RR = 00 when db/schema.sql is the previous release's, 01
+                   otherwise (computed); its week opens the series (db/VERSION SS.RR-AASS). --initial: the first release
+                   of this naming keeps SS.RR (CMDB-01.00, the published v1.0).
+  prerelease       every Sunday (workflow `prerelease`) when updates were applied since the latest anchor: the week of
+                   the day opens a new series (refused when the series of that week is already open, e.g. by a release).
+  schema-revision  RR + 1, in the commit that changes db/schema.sql (tools/check.py refuses a schema that differs from
+                   the published states of the same SS.RR).
+A prerelease with nothing to do (no update since the anchor, the series of the week open already) exits with 3; any
+other refusal (no series yet, updates/ not in order...) with 1.
 """
 from __future__ import annotations
 
 import argparse
+import datetime
 import re
 import shutil
 import sqlite3
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -44,9 +54,14 @@ DB = ROOT / "db"
 UPDATES = ROOT / "updates"
 HEADER = re.compile(r"^-- cmdb data: (\w+) \(([^)]*)\)$")
 NOT_DUMPED = {"meta_release"}
-# Versions whose content is the conversion of the three source databases alone (generator/), no update consolidated.
+# Versions whose content is the conversion of the three source databases alone (generator/), no update applied.
 # The step "db/ equal to the conversion" checks them.
 CONVERSION_VERSIONS = {(1, 0)}
+REFUSED = 3            # exit code of a prerelease with nothing to do (class Refused): not a failure
+
+
+class Refused(ValueError):
+    """Nothing to do (no update since the anchor, the series of the week open already): not an error."""
 
 
 def _read(path: Path) -> str:
@@ -109,7 +124,7 @@ def dump(base: Path, db: Path = DB) -> dict:
 
 def build(out: Path, db: Path = DB, title: str | None = None) -> Path:
     """db/schema.sql + db/data/*.sql -> a SQLite base with a local-build meta_release row (channel 'dev')."""
-    major, minor = VER.read(db / "VERSION")
+    ss, rr, week = VER.read_series(db / "VERSION")
     if out.exists():
         out.unlink()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -137,9 +152,10 @@ def build(out: Path, db: Path = DB, title: str | None = None) -> Path:
             raise ValueError(f"{p}: {ex}") from ex
         conn.execute("COMMIT")
     conn.execute("BEGIN")
-    conn.execute("INSERT INTO meta_release (release_id, version_major, version_minor, channel, build_date, title, "
-                 "pending_updates, content_sha256, commit_sha) VALUES (1, ?, ?, 'dev', NULL, ?, 0, NULL, NULL)",
-                 (major, minor, title or f"cmdb v{VER.text(major, minor)} (local build)"))
+    conn.execute("INSERT INTO meta_release (release_id, version_major, version_minor, prerelease_week, channel, "
+                 "build_date, title, pending_updates, content_sha256, commit_sha) "
+                 "VALUES (1, ?, ?, ?, 'dev', NULL, ?, 0, NULL, NULL)",
+                 (ss, rr, week, title or VER.name(ss, rr, week) + " (local build)"))
     conn.execute("COMMIT")
     bad = conn.execute("PRAGMA foreign_key_check").fetchall()
     if bad:
@@ -209,36 +225,80 @@ def check(db: Path = DB, conversion: Path | None = None) -> list[str]:
             fa = release.content_sha256(sqlite3.connect(f"file:{base}?mode=ro", uri=True))
             fb = release.content_sha256(sqlite3.connect(f"file:{conversion}?mode=ro", uri=True))
             if fa != fb:
-                problems.append(f"db/ at v{VER.text(*VER.read(db / 'VERSION'))} differs from the conversion {conversion}")
+                problems.append(f"db/ at {VER.name(*VER.read(db / 'VERSION'))} differs from the conversion "
+                                f"{conversion}")
     return problems
 
 
-def consolidate(major: bool = False, db: Path = DB, updates: Path = UPDATES, audit: bool = True,
-                allow_empty: bool = False) -> str | None:
-    """Apply the queue into db/ and raise the version; returns the new version, or None if there was nothing to do.
-    allow_empty: a new version even without update (a change of the schema, decided by the maintainer)."""
+def _archive(updates: Path, name: str) -> int:
+    """Move updates/applied/*.sql to updates/<name>/ (the change log of an anchor); the number of files moved."""
     import updates as UP
-    queue = UP.load(updates)
-    if not queue and not major and not allow_empty:
-        return None
-    old = VER.read(db / "VERSION")
-    with tempfile.TemporaryDirectory() as tmp:
-        base = build(Path(tmp) / "db.sqlite", db)
-        conn = sqlite3.connect(base, isolation_level=None)
-        conn.execute("PRAGMA foreign_keys = ON")
-        UP.apply_all(conn, updates)
-        conn.close()
-        if audit:
-            r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/audit.py"), "--invariants", str(base)],
-                               capture_output=True, text=True)
-            if r.returncode:
-                raise SystemExit(f"audit of the consolidated base FAILED, db/ unchanged:\n{r.stdout[-3000:]}")
-        dump(base, db)
-    for u in queue:
-        (updates / f"{u.name}.sql").unlink()
-    new = (old[0] + 1, 0) if major else (old[0], old[1] + 1)
-    VER.write(*new, db / "VERSION")
-    return VER.text(*new)
+    bad = UP.layout_problems(updates)
+    if bad:
+        raise ValueError("updates/ is not in order: " + "; ".join(bad))
+    files = UP.applied(updates)
+    dest = updates / name
+    if dest.exists():
+        raise ValueError(f"{dest} exists already")
+    if files:
+        dest.mkdir(parents=True)
+        for f in files:
+            f.rename(dest / f.name)
+    return len(files)
+
+
+def _today() -> datetime.date:
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
+def release(db: Path = DB, updates: Path = UPDATES, date: datetime.date | None = None,
+            previous_schema: str | None = None, initial: bool = False) -> str:
+    """The next human release (D67): SS + 1 and RR = 00 when db/schema.sql equals previous_schema (the schema of the
+    previous release; None: there is none), 01 otherwise; the series of the week of `date` opens (db/VERSION
+    SS.RR-AASS); updates/applied/ archived into updates/<name>/. initial: SS.RR kept (the first release of this
+    naming). Returns the name of the release."""
+    ss, rr, week = VER.read_series(db / "VERSION")
+    w = VER.week_of(date or _today())
+    if week is not None and w < week:
+        raise ValueError(f"week {w:04d} is before the current series {week:04d}")
+    if initial:
+        new = (ss, rr)
+    else:
+        same = previous_schema is None or previous_schema == (db / "schema.sql").read_text(encoding="utf-8")
+        new = (ss + 1, 0 if same else 1)
+    name = VER.name(*new)
+    _archive(updates, name)
+    VER.write(*new, w, db / "VERSION")
+    return name
+
+
+def prerelease(db: Path = DB, updates: Path = UPDATES, date: datetime.date | None = None) -> str:
+    """The Sunday prerelease (D67): a new series SS.RR-AASS (the week of `date`), updates/applied/ archived into
+    updates/<name>/. Refused when no update was applied since the latest anchor, when no series is open yet, and when
+    the series of that week is open already (a release earlier that week: its updates wait for the next Sunday)."""
+    import updates as UP
+    ss, rr, week = VER.read_series(db / "VERSION")
+    if not UP.applied(updates):
+        raise Refused(f"no update applied since {VER.name(ss, rr, week)}: no prerelease this week")
+    if week is None:
+        raise ValueError("no series is open yet: the first release opens one (tools/db.py release --initial)")
+    w = VER.week_of(date or _today())
+    if w < week:
+        raise ValueError(f"week {w:04d} is before the current series {week:04d}")
+    if w == week:
+        raise Refused(f"the series of week {w:04d} is open already ({VER.name(ss, rr, week)}): the updates wait "
+                      "for the next prerelease")
+    name = VER.name(ss, rr, w)
+    _archive(updates, name)
+    VER.write(ss, rr, w, db / "VERSION")
+    return name
+
+
+def schema_revision(db: Path = DB) -> str:
+    """RR + 1 (D67), with a change of db/schema.sql; the series goes on. Returns the new db/VERSION."""
+    ss, rr, week = VER.read_series(db / "VERSION")
+    VER.write(ss, rr + 1, week, db / "VERSION")
+    return VER.text(ss, rr + 1, week)
 
 
 def main(argv=None) -> int:
@@ -247,28 +307,47 @@ def main(argv=None) -> int:
     b = sub.add_parser("build")
     b.add_argument("--out", type=Path, default=ROOT / "out/db.sqlite")
     c = sub.add_parser("check")
-    c.add_argument("--conversion", type=Path, help="generator output to compare with while db/ is at v1.0")
-    k = sub.add_parser("consolidate")
-    k.add_argument("--major", action="store_true", help="next major version (the maintainer's call)")
-    k.add_argument("--allow-empty", action="store_true",
-                   help="a new version even when no update waits (e.g. after a change of the schema)")
+    c.add_argument("--conversion", type=Path, help="generator output to compare with while db/ is at 01.00")
+    r = sub.add_parser("release", help="a human release: SS + 1 (RR computed), its series opens, applied/ archived")
+    r.add_argument("--initial", action="store_true", help="keep SS.RR: the first release of this naming (CMDB-01.00)")
+    r.add_argument("--date", type=datetime.date.fromisoformat, help="the day of the release (default: today, UTC)")
+    pr = sub.add_parser("prerelease", help="the Sunday prerelease: a new series, applied/ archived")
+    pr.add_argument("--date", type=datetime.date.fromisoformat, help="the day (default: today, UTC)")
+    sub.add_parser("schema-revision", help="RR + 1, with a change of db/schema.sql")
     d = sub.add_parser("dump")
     d.add_argument("--from", dest="base", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.cmd == "build":
         build(a.out)
-        print(f"db/ v{VER.text(*VER.read())} -> {a.out}")
+        print(f"db/ {VER.name(*VER.read_series())} -> {a.out}")
         return 0
     if a.cmd == "check":
         problems = check(conversion=a.conversion)
-        v = VER.text(*VER.read())
+        v = VER.name(*VER.read_series())
         conv = ("; equal to the conversion" if a.conversion and VER.read() in CONVERSION_VERSIONS else
                 ("; not a version of the conversion alone, not compared" if a.conversion else ""))
-        print("\n".join(problems) if problems else f"db/ v{v} OK: canonical files, foreign keys intact{conv}")
+        print("\n".join(problems) if problems else f"db/ {v} OK: canonical files, foreign keys intact{conv}")
         return 1 if problems else 0
-    if a.cmd == "consolidate":
-        v = consolidate(a.major, allow_empty=a.allow_empty)
-        print(f"db/ consolidated: v{v}" if v else "no pending update: nothing to consolidate")
+    if a.cmd in ("release", "prerelease"):
+        n = len(list((UPDATES / "applied").glob("*.sql")))
+        try:
+            if a.cmd == "release":
+                import release as REL
+                prev = REL.release_tags()
+                schema = None if a.initial or not prev else REL.schema_at(VER.name(*prev[-1], form="tag"))
+                v = release(date=a.date, previous_schema=schema, initial=a.initial)
+            else:
+                v = prerelease(date=a.date)
+        except Refused as ex:
+            print(f"{a.cmd}: nothing to do: {ex}")
+            return REFUSED
+        except ValueError as ex:
+            print(f"{a.cmd} refused: {ex}")
+            return 1
+        print(f"{v}: db/VERSION {VER.text(*VER.read_series())}, {n} update(s) moved to updates/{v}/")
+        return 0
+    if a.cmd == "schema-revision":
+        print(f"db/VERSION {schema_revision()}")
         return 0
     st = dump(a.base)
     print(f"db/data from {a.base}: {st}")

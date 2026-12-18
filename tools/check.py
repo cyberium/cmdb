@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the cmdb controls and print one line per step; exit 1 if any fails.
 
-    python3 -I tools/check.py                  # the database: db/, the pending updates, the release tools (~2 min)
+    python3 -I tools/check.py                  # the database: db/, the updates, the release tools (~2 min)
     python3 -I tools/check.py --conversion     # + the conversion that made v1.0 and every proof of it (~4 min, sources)
     python3 -I tools/check.py --fast           # skip the counter-proofs (they test the controls)
     python3 -I tools/check.py --no-build       # reuse out/db.sqlite (and out/cmdb.sqlite)
@@ -9,8 +9,9 @@
     python3 -I tools/check.py --servers        # also the MariaDB / PostgreSQL test servers (network, .venv)
     python3 -I tools/check.py -j 1 -v          # one step at a time, with the tail of each output
 
-Profiles (D64): the default checks what is published: the schema generated from the model, db/ built and canonical,
-the invariants of the format (tools/audit.py --invariants, no source needed), the pending updates, the release tools.
+Profiles (D64, D66): the default checks what is published: the schema generated from the model, db/ built and
+canonical, the invariants of the format (tools/audit.py --invariants, no source needed), the layout of updates/ and
+each pending update (tools/updates.py check), the update and release tools.
 --conversion adds generator/ (the conversion of classic-db, tbc-db and wotlk-db at frozen commits, out/sources/
 needed) and everything that proves it: values, meaning, capability, CLS, witness cases, the full audit against the
 sources, the format specification, and their counter-proofs. The workflow `check` runs the default on every push;
@@ -66,6 +67,12 @@ def steps(args, tmp: Path) -> tuple[list[Step], list[Step], list[Step]]:
         Step("translation sub-folders loaded from the snapshot (D54)", PY + ["generator/load_locales.py", "--check"],
              conv=True),
         Step("meaning detectors (synthetic cases)", PY + ["tests/test_meaning.py"], conv=True),
+        Step("updates/ layout: pending, applied in order, archived anchors (D66, D67)",
+             PY + ["tools/updates.py", "list"]),
+        Step("schema revision: db/schema.sql as every published state of its SS.RR, else RR raised (D67)",
+             PY + ["tools/release.py", "--check-revision"]),
+        Step("versions: names, order, weeks, installer rule, schema revision rule, channel plans; wrong cases refused "
+             "(D67)", PY + ["tests/test_versions.py"], proof=True),
     ]
     build = [] if args.no_build else [
         Step("db/ build (the database itself, D64)", PY + ["tools/db.py", "build"]),
@@ -74,12 +81,21 @@ def steps(args, tmp: Path) -> tuple[list[Step], list[Step], list[Step]]:
     after = [
         Step("db/ canonical (build then dump gives the same bytes)", PY + ["tools/db.py", "check"]),
         Step("audit of db/: invariants of the format (D64)", PY + ["tools/audit.py", "--invariants", "out/db.sqlite"]),
-        Step("pending updates apply: rows changed, foreign keys, independent queue, audit (D64)",
-             PY + ["tools/updates.py", "check", "--base", "out/db.sqlite"]),
-        Step("db/ files, release files and updates: injected errors caught (D64)", PY + ["tests/test_release.py"],
+        *[Step(f"pending update {p.name}: shape, rows, foreign keys, normalization, audit, proof (D66)",
+               PY + ["tools/updates.py", "check", str(p.relative_to(ROOT)), "--base", "out/db.sqlite"])
+          for p in sorted((ROOT / "updates/pending").glob("*.sql"))],
+        Step("updates: normalized as each core reads, views, refusals, apply and anchors; broken normalizations caught "
+             "by the independent proof (D66)", PY + ["tests/test_updates.py"], proof=True),
+        Step("db/ files and release files: injected errors caught (D64)", PY + ["tests/test_release.py"],
              proof=True),
+        Step("server diffs: origin + diff = target in 4 dialects, FK order, cycles; altered diffs caught (D66)",
+             PY + ["tests/test_patch.py"], proof=True),
         Step("differences report = the stored overrides; injected differences found (tools/diffs.py)",
              PY + ["tests/test_diffs.py"], proof=True),
+        Step("implications report: injected changes found exactly, by name; broken reports caught (tools/report.py)",
+             PY + ["tests/test_report.py"], proof=True),
+        Step("robot of the update pull requests: classification, commit message, comment; broken versions caught "
+             "(tools/robot.py)", PY + ["tests/test_robot.py"], proof=True),
         Step("Pattern A updates written by tools/pattern_a.py change exactly what is asked, canonically",
              PY + ["tests/test_pattern_a.py"], proof=True),
         Step("db/ equal to the conversion (versions made by the conversion alone)",

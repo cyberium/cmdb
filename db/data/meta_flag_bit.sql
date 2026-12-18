@@ -140,7 +140,7 @@ INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags
 INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 12, 'pvp_deprecated', 4096, 'client_only', 'Pre-3.0.3 PvP bit: 3.3.5a reads PvP from UNIT_FIELD_BYTES_2 (pvp_flags.pvp); read by no WotLK core code');
 INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 13, 'silenced', 8192, 'mapped', 'Silenced; runtime state (auras), a template value is sent and read as is');
 INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 14, 'cannot_swim', 16384, 'client_only', 'Cannot swim (3.x client, CGUnit_C::CanSwim)');
-INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 15, 'swimming', 32768, 'mapped', 'Swim animation; also OR-ed at spawn from the movement state (Creature::UpdateEntry)');
+INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 15, 'can_swim', 32768, 'mapped', 'Can swim: the client may show it swimming in deep water (without it a non-player unit walks on the bottom; cannot_swim wins); also OR-ed at spawn from the movement state (Creature::UpdateEntry)');
 INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 16, 'untargetable', 65536, 'mapped', 'Not targetable by attacks or spells');
 INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 17, 'pacified', 131072, 'mapped', 'Pacified (no attacks); usually runtime, set in a few templates');
 INSERT INTO meta_flag_bit VALUES ('creature_spawn_template_version', 'unit_flags', 18, 'stunned', 262144, 'mapped', 'Stunned; usually runtime, set in a few templates');
@@ -496,7 +496,7 @@ INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 11, 'pet_in
 INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 12, 'pvp_deprecated', 4096, 'client_only', 'Pre-3.0.3 PvP bit: 3.3.5a reads PvP from UNIT_FIELD_BYTES_2 (pvp_flags.pvp); read by no WotLK core code');
 INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 13, 'silenced', 8192, 'mapped', 'Silenced; runtime state (auras), a template value is sent and read as is');
 INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 14, 'cannot_swim', 16384, 'client_only', 'Cannot swim (3.x client, CGUnit_C::CanSwim)');
-INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 15, 'swimming', 32768, 'mapped', 'Swim animation; also OR-ed at spawn from the movement state (Creature::UpdateEntry)');
+INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 15, 'can_swim', 32768, 'mapped', 'Can swim: the client may show it swimming in deep water (without it a non-player unit walks on the bottom; cannot_swim wins); also OR-ed at spawn from the movement state (Creature::UpdateEntry)');
 INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 16, 'untargetable', 65536, 'mapped', 'Not targetable by attacks or spells');
 INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 17, 'pacified', 131072, 'mapped', 'Pacified (no attacks); usually runtime, set in a few templates');
 INSERT INTO meta_flag_bit VALUES ('creature_template', 'unit_flags', 18, 'stunned', 262144, 'mapped', 'Stunned; usually runtime, set in a few templates');

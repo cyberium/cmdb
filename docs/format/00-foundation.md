@@ -4,12 +4,12 @@
 
 [Index](README.md) · [Implementation guide](GUIDE.md)
 
-22 tables of the model (+ 0 generated override tables), 102 columns.
+22 tables of the model (+ 0 generated override tables), 103 columns.
 
 | table | pattern | columns | role |
 |---|---|---|---|
 | [`meta_expansion`](#meta_expansion) | meta | 3 | Registry of the known expansions. |
-| [`meta_release`](#meta_release) | meta | 9 | Identity of the base (D62, D64), one row: its version, its channel and the fingerprint of its content. |
+| [`meta_release`](#meta_release) | meta | 10 | Identity of the base (D62, D67), one row: its state `CMDB-SS.RR[-AASS[.NNNN]]` (schema/version.py), its channel and the fingerprint of its content. |
 | [`meta_flag_bit`](#meta_flag_bit) | meta | 7 | Registry of the semantic flags (D7, D20, D31): for each flag column of cmdb, the meaning of each stored bit. |
 | [`meta_flag_legacy`](#meta_flag_legacy) | meta | 11 | Projection of each flag to each expansion: original bit (or value) ↔ semantic bit. |
 | [`meta_flag_absence`](#meta_flag_absence) | meta | 5 | Numbered flags absent from an expansion (no projection), with the policy applied by the auditor (D31 Q1). |
@@ -80,7 +80,7 @@ Build number of the client served by this expansion.
 <a id="meta_release"></a>
 ### `meta_release`
 
-Identity of the base (D62, D64), one row: its version, its channel and the fingerprint of its content. A core compares it with the manifest of the latest release of its major (`latest.json` of the release `v<major>`). A local build holds a `dev` row; `tools/release.py` completes it for a release. Replaces `db_version`.
+Identity of the base (D62, D67), one row: its state `CMDB-SS.RR[-AASS[.NNNN]]` (schema/version.py), its channel and the fingerprint of its content. A core compares it with the manifest of the channel it follows (release, prerelease or nightly). A local build holds a `dev` row; `tools/release.py` completes it for a release. Replaces `db_version`.
 
 - **Pattern**: Without `expansion_mask`: registry, contract or content-addressed table; the rows that reference it carry the mask
 - **Primary key**: (`release_id`)
@@ -89,12 +89,13 @@ Identity of the base (D62, D64), one row: its version, its channel and the finge
 | column | type | NULL | default | meaning |
 |---|---|---|---|---|
 | [`release_id`](#meta_release-release_id) | INTEGER | no |  | Key of the single row. |
-| [`version_major`](#meta_release-version_major) | INTEGER | no |  | Major version of the base: a core reads the bases of its own major only. |
-| [`version_minor`](#meta_release-version_minor) | INTEGER | no |  | Minor version of the base: one more at each consolidation of the pending updates into db/ (every week, or by hand), or for a schema addition a core of the same major still reads. |
-| [`channel`](#meta_release-channel) | VARCHAR(8) | no |  | How the base was built: `stable` (the files of db/ at a version), `nightly` (db/ + the pending updates of updates/, rebuilt every day while there are some), `dev` (a local build). |
+| [`version_major`](#meta_release-version_major) | INTEGER | no |  | SS: the human release. |
+| [`version_minor`](#meta_release-version_minor) | INTEGER | no |  | RR: the schema revision within SS. |
+| [`prerelease_week`](#meta_release-prerelease_week) | INTEGER | yes |  | AASS: the week of the series, (ISO year - 2000) * 100 + ISO week (2652, 2653, 2701...). |
+| [`channel`](#meta_release-channel) | VARCHAR(10) | no |  | How the base was built: `release` (a version made by hand, the default channel of the cores), `prerelease` (the Sunday version, when updates were applied that week), `nightly` (the state after each applied update), `dev` (a local build). |
 | [`build_date`](#meta_release-build_date) | VARCHAR(20) | yes |  | Date and time the release was built. |
-| [`title`](#meta_release-title) | VARCHAR(80) | no |  | Title of the release. |
-| [`pending_updates`](#meta_release-pending_updates) | INTEGER | no |  | Number of pending updates of updates/ applied over db/. |
+| [`title`](#meta_release-title) | VARCHAR(80) | no |  | Title of the release: its name (schema/version.py). |
+| [`pending_updates`](#meta_release-pending_updates) | INTEGER | no |  | NNNN: the updates applied since the latest anchor (release or prerelease), i.e. the files of `updates/applied/` (one more after each update applied by the robot). |
 | [`content_sha256`](#meta_release-content_sha256) | VARCHAR(64) | yes |  | Fingerprint of the content: SHA-256 of a canonical encoding of every table but this one (definition in tools/release.py, recomputed independently by tools/audit.py). |
 | [`commit_sha`](#meta_release-commit_sha) | VARCHAR(40) | yes |  | Commit of the cmdb repository the release was built from. |
 
@@ -112,35 +113,47 @@ Key of the single row.
 <a id="meta_release-version_major"></a>
 #### `version_major` — INTEGER NOT NULL
 
-Major version of the base: a core reads the bases of its own major only.
+SS: the human release. One more at each release made by hand (workflow `release`).
 
 - **Values**: >= 1
 - **Constraint**: `CHECK (version_major >= 1)`
-- **Model note**: db/VERSION: a core reads its own major only
+- **Model note**: SS of CMDB-SS.RR-AASS.NNNN: + 1 at each human release
 - **Per expansion**: column specific to cmdb (no source column), same meaning for every expansion
-- **Proof**: db/VERSION; D64
+- **Proof**: db/VERSION; D67
 
 <a id="meta_release-version_minor"></a>
 #### `version_minor` — INTEGER NOT NULL
 
-Minor version of the base: one more at each consolidation of the pending updates into db/ (every week, or by hand), or for a schema addition a core of the same major still reads.
+RR: the schema revision within SS. 00 at a release whose schema is the previous release's (01 otherwise); one more at each change of the schema (`tools/db.py schema-revision`, checked by `tools/check.py`). A core reads the schema of the state where it appeared.
 
 - **Values**: >= 0
 - **Constraint**: `CHECK (version_minor >= 0)`
-- **Model note**: db/VERSION: one more at each consolidation
+- **Model note**: RR: the schema revision within SS
 - **Per expansion**: column specific to cmdb (no source column), same meaning for every expansion
-- **Proof**: db/VERSION; D64
+- **Proof**: db/VERSION; D67
+
+<a id="meta_release-prerelease_week"></a>
+#### `prerelease_week` — INTEGER
+
+AASS: the week of the series, (ISO year - 2000) * 100 + ISO week (2652, 2653, 2701...). A release opens the series of its week, a Sunday prerelease a new one.
+
+- **Values**: >= 0, e.g. `2653`
+- **Constraint**: `CHECK (prerelease_week >= 0)`
+- **NULL**: a release, and a local build before the first series
+- **Model note**: AASS: the week of the series (prerelease, nightly); NULL in a release
+- **Per expansion**: column specific to cmdb (no source column), same meaning for every expansion
+- **Proof**: db/VERSION; D67
 
 <a id="meta_release-channel"></a>
-#### `channel` — VARCHAR(8) NOT NULL
+#### `channel` — VARCHAR(10) NOT NULL
 
-How the base was built: `stable` (the files of db/ at a version), `nightly` (db/ + the pending updates of updates/, rebuilt every day while there are some), `dev` (a local build).
+How the base was built: `release` (a version made by hand, the default channel of the cores), `prerelease` (the Sunday version, when updates were applied that week), `nightly` (the state after each applied update), `dev` (a local build).
 
-- **Values**: `stable`, `nightly`, `dev`
-- **Constraint**: `CHECK (channel IN ('dev', 'nightly', 'stable'))`
-- **Model note**: 'stable' = db/ of a version, 'nightly' = db/ + pending updates, 'dev' = a local build
+- **Values**: `release`, `prerelease`, `nightly`, `dev`
+- **Constraint**: `CHECK (channel IN ('dev', 'release', 'prerelease', 'nightly'))`
+- **Model note**: 'release' (by hand), 'prerelease' (Sunday), 'nightly' (each applied update), 'dev' = a local build
 - **Per expansion**: column specific to cmdb (no source column), same meaning for every expansion
-- **Proof**: tools/release.py; D64
+- **Proof**: tools/release.py; D67
 
 <a id="meta_release-build_date"></a>
 #### `build_date` — VARCHAR(20)
@@ -156,22 +169,22 @@ Date and time the release was built.
 <a id="meta_release-title"></a>
 #### `title` — VARCHAR(80) NOT NULL
 
-Title of the release.
+Title of the release: its name (schema/version.py).
 
-- **Values**: `cmdb v1.0`, `cmdb nightly 2026-12-17 (v1.0 + 3 updates)`; `cmdb v1.0 (local build)`
+- **Values**: `CMDB-02.00`, `CMDB-02.00-2653 (prerelease)`, `CMDB-02.00-2653.0003 (nightly)`; `CMDB-02.00-2653 (local build)`
 - **Per expansion**: column specific to cmdb (no source column), same meaning for every expansion
 - **Proof**: tools/release.py, tools/db.py
 
 <a id="meta_release-pending_updates"></a>
 #### `pending_updates` — INTEGER NOT NULL
 
-Number of pending updates of updates/ applied over db/.
+NNNN: the updates applied since the latest anchor (release or prerelease), i.e. the files of `updates/applied/` (one more after each update applied by the robot).
 
-- **Values**: >= 0; 0 in a stable release and a local build
+- **Values**: >= 0; 0 in a release, a prerelease and a local build
 - **Constraint**: `CHECK (pending_updates >= 0)`
-- **Model note**: updates of updates/ applied (nightly only)
+- **Model note**: NNNN: updates applied since the latest anchor (nightly); 0 otherwise
 - **Per expansion**: column specific to cmdb (no source column), same meaning for every expansion
-- **Proof**: tools/release.py; D64
+- **Proof**: tools/release.py; D67
 
 <a id="meta_release-content_sha256"></a>
 #### `content_sha256` — VARCHAR(64)

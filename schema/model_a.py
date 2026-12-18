@@ -54,18 +54,21 @@ T('meta_expansion', 'meta', [
 
 T('meta_release', 'meta', [
     C('release_id', I, check='release_id = 1', note='always 1: a single row'),
-    C('version_major', I, check='version_major >= 1', note='db/VERSION: a core reads its own major only'),
-    C('version_minor', I, check='version_minor >= 0', note='db/VERSION: one more at each consolidation'),
-    C('channel', V(8), check="channel IN ('dev', 'nightly', 'stable')",
-      note="'stable' = db/ of a version, 'nightly' = db/ + pending updates, 'dev' = a local build"),
+    C('version_major', I, check='version_major >= 1', note='SS of CMDB-SS.RR-AASS.NNNN: + 1 at each human release'),
+    C('version_minor', I, check='version_minor >= 0', note='RR: the schema revision within SS'),
+    C('prerelease_week', I, null=True, check='prerelease_week >= 0',
+      note='AASS: the week of the series (prerelease, nightly); NULL in a release'),
+    C('channel', V(10), check="channel IN ('dev', 'release', 'prerelease', 'nightly')",
+      note="'release' (by hand), 'prerelease' (Sunday), 'nightly' (each applied update), 'dev' = a local build"),
     C('build_date', V(20), null=True, note='ISO-8601 UTC, NULL in a local build'),
     C('title', V(80)),
-    C('pending_updates', I, check='pending_updates >= 0', note='updates of updates/ applied (nightly only)'),
+    C('pending_updates', I, check='pending_updates >= 0',
+      note='NNNN: updates applied since the latest anchor (nightly); 0 otherwise'),
     C('content_sha256', V(64), null=True, note='fingerprint of every table but this one (tools/release.py)'),
     C('commit_sha', V(40), null=True, note='commit of the cmdb repository the release was built from'),
 ], pk=['release_id'], src='db_version (replaced, D62/D64)',
-  doc='Identity of the base (D62, D64): version, channel and content fingerprint, compared by a core with the manifest\n'
-      'of the latest release of its major (v<major>/latest.json). Written as a local build, completed by tools/release.py.')
+  doc='Identity of the base (D62, D67): its state CMDB-SS.RR[-AASS[.NNNN]], channel and content fingerprint, compared\n'
+      'by a core with the manifest of its channel. Written as a local build, completed by tools/release.py.')
 
 _FLAG_STATUS = "status IN ('mapped', 'client_only', 'derived', 'deprecated_noop', 'reserved')"
 T('meta_flag_bit', 'meta', [

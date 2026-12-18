@@ -84,25 +84,43 @@ In the **same database** as the rest (`spell_*` prefix, dedicated generator modu
   Version 1.0 is the conversion of the three official databases by `generator/`, proven value by value. The
   generator now becomes the **importer** of new official commits: it converts
   the official databases before and after them, and writes the difference as an update for review.
-- **Updates** (`updates/<name>.sql`): plain SQL, content only, explained by their commit message. The queue has no
-  order, so its updates must be independent: disjoint rows, and the same result in reverse order. Every statement
-  must change rows; foreign keys and the audit must pass.
-- **Consolidation** (`tools/db.py consolidate`: every Sunday by the workflow `weekly`, or by hand):
-  1. apply the queue into `db/data/` (rewritten canonically) and empty the queue;
-  2. raise `db/VERSION`: minor, or `--major` when a core of the previous major can no longer read it;
-  3. commit "Release v<version>", which starts the workflow `release`.
-- **Releases** (`tools/release.py`):
-  - **version** `v<major>.<minor>`: built from `db/`; the 10 newest are kept;
-  - **nightly**: `db/` + the pending updates, only while there are some, as one rolling pre-release.
+- **Updates** (D66): one update = one pull request adding `updates/pending/<name>.sql`, free SQL (`INSERT`, `UPDATE`,
+  `DELETE`; a view `<table>_by_expansion` to change one expansion only). The robot (`tools/updates.py check`, no
+  model) checks it against `main`: shape, rows changed, foreign keys, **normalization** of every touched entity or
+  row into canonical form (`tools/canonical.py`), `tools/audit.py --invariants`, and an **independent proof** that
+  each core reads the same thing (`tools/update_proof.py`). A maintainer's comment `/apply <sha>`, naming the reviewed commit (commit status `cmdb-robot`), applies it
+  into `db/data/` (the SQL runs in a job without write access; the job that pushes checks the change) and moves it
+  to `updates/applied/<NNNN>_<name>.sql`. No queue: each update applies on the base of the moment.
+- **Versions** (D67, `schema/version.py`): `CMDB-SS.RR[-AASS[.NNNN]]`, ordered by its numbers. SS = the human
+  release (`tools/db.py release`, workflow `release`, by hand); RR = the schema revision within SS (raised by the
+  commit that changes `db/schema.sql`, checked by `tools/check.py`; 00 at a release whose schema is the previous
+  release's); AASS = the week of the series, (ISO year - 2000) * 100 + ISO week (`tools/db.py prerelease`, workflow
+  `prerelease`, every Sunday when updates were applied); NNNN = the updates applied since the latest anchor (release or
+  prerelease), the files of `updates/applied/`. An anchor moves `updates/applied/` to `updates/<its name>/`.
+- **Releases** (`tools/release.py`), every file in SQLite, MariaDB, MySQL 8 and PostgreSQL:
+  - **release** `CMDB-02.00` ("latest" on GitHub): the full base and the diff from the previous release; full bases of
+    the 10 newest kept;
+  - **prerelease** `CMDB-02.00-2653`: the full base and the diff from the previous anchor; full bases of the 4 newest
+    kept;
+  - **nightly** `CMDB-02.00-2653.0003`: one rolling pre-release with the cumulative diff from the anchor and the
+    incremental diffs since it; the full base only when the schema changed since the anchor.
 
-  Each holds SQLite, MariaDB, MySQL 8 and PostgreSQL files. MariaDB and PostgreSQL are imported into throw-away
-  servers (`tools/server_check.py --load-dump`) and compared cell by cell before publishing; MySQL is parsed back
-  and compared offline (`tools/dump_check.py`).
-- **Cores never migrate.** A core reads one major. It compares `meta_release` with the manifest of the GitHub
-  "latest" release (`releases/latest/download/manifest.json`), or the nightly's
-  (`releases/download/nightly/manifest.json`); with SQLite it downloads, verifies (SHA-256) and swaps the file. A
-  core that finds a newer major keeps its base and asks for a newer core. The world database holds content only and
-  is opened read-only.
+  Every diff stays published; each manifest carries the chain of its channel and `schema_changes`.
+
+  A **diff** (`tools/patch.py`) is computed between two states of `db/`: `DELETE` / `UPDATE` / `INSERT` by primary
+  key in an order every foreign key accepts row by row, then the `meta_release` row; it names the `content_sha256`
+  of its origin and target, and its first statement stops it on a base whose stored fingerprint is another (a base changed by hand that kept its
+  `meta_release` is not seen: the client checks the fingerprint after applying). Every diff is applied to its origin
+  and compared with its target, cell by cell, before publishing. The full MariaDB and PostgreSQL files are imported
+  into throw-away servers (`tools/server_check.py --load-dump`) and compared cell by cell; MySQL is parsed back and
+  compared offline (`tools/dump_check.py`).
+- **Cores never migrate.** A core reads one schema and follows the channel chosen at its installation (release by
+  default): it compares `meta_release` with the manifest of the GitHub "latest" release
+  (`releases/latest/download/manifest.json`), or the nightly's (`releases/download/nightly/manifest.json`, whose
+  `anchor` is the latest release or prerelease); with SQLite it applies the diff, or the chain of diffs, that starts
+  from its `content_sha256`, checks the result, and falls back to the full base. A state of another schema (RR changed,
+  or a new SS whose RR is not 00; over several steps, the manifest's `schema_changes`) needs a core that reads that
+  schema: the core keeps its base until then. The world database holds content only and is opened read-only.
 - **Checks.** `tools/check.py` checks what is published, without the source databases: `db/` built and canonical,
   the invariants of the format (`tools/audit.py --invariants`), the updates, and the release tools. It runs on every
   push (workflow `check`) and in every release. `tools/check.py --conversion` adds the conversion and every proof of
@@ -193,7 +211,7 @@ cmdb/
 │   │                        # column (descriptions.py), meaning statuses (meaning.py), capability (capability*.py),
 │   │                        # frozen override bits, schema version (version.py), dialects (dialects.py)
 │   └── build.py             # -> db/schema.sql + .mariadb.sql + .postgresql.sql
-├── generator/               # The conversion that made v1.0 (to be retired): -> out/cmdb.sqlite + out/rules.tsv
+├── generator/               # The conversion that made CMDB-01.00 (to be retired): -> out/cmdb.sqlite + out/rules.tsv
 │   ├── load_sources.py      # Stage 1: official repositories -> out/sources/ (replayed installation, D28/D29)
 │   ├── load_locales.py      # Stage 1: translation sub-folders of the three repositories
 │   ├── reader.py, keys.py   # Stage 1: reading the sources, keys per expansion, D30
@@ -203,12 +221,13 @@ cmdb/
 │   ├── writer.py, rules.py  # Stage 4: database created from the DDL, named and counted rules
 │   └── build.py             # Orchestration
 ├── tools/                   # check.py (every check), audit, value / meaning / capability checks, spec.py (docs/format),
-│                            # cmdb_read.py (reference reader), release.py, export_sql.py, dump_check.py,
-│                            # server_check.py, db.py, updates.py, sources.py, cmdb.py (queries over the sources)
+│                            # cmdb_read.py (reference reader), release.py, patch.py, export_sql.py, dump_check.py,
+│                            # server_check.py, db.py, updates.py (+ canonical.py, update_proof.py, pattern_a.py),
+│                            # sources.py, cmdb.py (queries over the sources)
 ├── tests/                   # Unit tests and counter-proofs
 ├── db/                      # THE DATABASE: VERSION, schema.sql (+ dialects), data/<table>.sql
-├── updates/                 # Pending updates: <name>.sql, consolidated into db/ every week
+├── updates/                 # pending/ (one per pull request), applied/ (since the anchor), CMDB-<name>/ (archive)
 ├── docs/                    # Decisions, architecture, to-do list, flags, update client; format/ and the DDL (generated)
-├── .github/workflows/       # check, conversion, nightly (daily), weekly (consolidation), release (new version)
+├── .github/workflows/       # check, conversion, robot-review, robot-apply, nightly, prerelease, release
 └── out/                     # Ignored by git: sources, cmdb.sqlite, reports, release files
 ```

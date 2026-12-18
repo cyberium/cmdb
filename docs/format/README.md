@@ -4,7 +4,7 @@
 
 Unified CMaNGOS database for Vanilla 1.12.1, TBC 2.4.3 and WotLK 3.3.5a. This specification is **generated** from the sources of truth (D34): it cannot diverge from the real schema (`python3 -I tools/spec.py --check` fails otherwise). It describes every table and every column: type, nullability, default, meaning, unit, allowed values, meaning of NULL, meaning status across expansions, flags, source columns, rules that transform them and proof.
 
-**196 tables** of the model + **7 generated override tables** (Pattern A), **1445 columns** (1264 described one by one, the others by a declared generic description: `expansion_mask`, `locale`); **12 columns whose meaning is not established** (list below).
+**196 tables** of the model + **7 generated override tables** (Pattern A), **1446 columns** (1265 described one by one, the others by a declared generic description: `expansion_mask`, `locale`); **12 columns whose meaning is not established** (list below).
 
 - **[Implementation guide](GUIDE.md)**: reading an expansion, flags, floating-point numbers, race and class masks, reassigned identifiers, translations, and writing to the database (SQL recipes checked on `out/cmdb.sqlite`).
 - DDL: [`db/schema.sql`](../../db/schema.sql) (generated from `schema/`) and its server dialects, generated from the same model: [`db/schema.mariadb.sql`](../../db/schema.mariadb.sql), [`db/schema.postgresql.sql`](../../db/schema.postgresql.sql) (proven on MariaDB 11.8 and PostgreSQL 17, cell by cell, by `tools/server_check.py`); flags: [`docs/FLAGS.md`](../FLAGS.md); meaning across expansions: `schema/meaning.py`, checked by `tools/meaning_check.py`.
@@ -26,7 +26,7 @@ Unified CMaNGOS database for Vanilla 1.12.1, TBC 2.4.3 and WotLK 3.3.5a. This sp
 
 | domain | file | tables | columns |
 |---|---|---|---|
-| 0. Foundation: registries, release, conditions | [00-foundation.md](00-foundation.md) | 22 | 102 |
+| 0. Foundation: registries, release, conditions | [00-foundation.md](00-foundation.md) | 22 | 103 |
 | 1. Texts and dialogues | [01-texts.md](01-texts.md) | 15 | 74 |
 | 2. Creatures: templates, CLS, equipment, satellites | [02-creatures.md](02-creatures.md) | 18 | 285 |
 | 3. Gameobjects (templates) | [03-gameobjects.md](03-gameobjects.md) | 5 | 57 |
@@ -161,7 +161,7 @@ Unified CMaNGOS database for Vanilla 1.12.1, TBC 2.4.3 and WotLK 3.3.5a. This sp
 | [`meta_id_remap`](00-foundation.md#meta_id_remap) | meta | 0 | Every original identifier that changes in cmdb, per expansion: content-addressed conditions and equipment, personal lists of vendors and trainers (D24). |
 | [`meta_override_column`](00-foundation.md#meta_override_column) | meta | 0 | Contract of Pattern A (D19): the stable bit of each overridable column of the 7 wide tables in `override_mask` / `override_mask_2`, frozen in `schema/override_bits.py` (D50): additions only, a dropped column withdraws its bit, no bit is reassigned or shifted by the column order; 126 columns at most per table (schema generation fails beyond). |
 | [`meta_recycled_id`](00-foundation.md#meta_recycled_id) | meta_mask | 0 | Lineages of identifiers recycled by Blizzard for another entity (creature 29: Dragon Spawn in v/t, Kanrethad in w). |
-| [`meta_release`](00-foundation.md#meta_release) | meta | 0 | Identity of the base (D62, D64), one row: its version, its channel and the fingerprint of its content. |
+| [`meta_release`](00-foundation.md#meta_release) | meta | 0 | Identity of the base (D62, D67), one row: its state `CMDB-SS.RR[-AASS[.NNNN]]` (schema/version.py), its channel and the fingerprint of its content. |
 | [`npc_spellclick_spell`](10-players.md#npc_spellclick_spell) | meta_mask | 10 | Spells cast when a player clicks a creature (vehicles, quest mounts; 3.3.5a, R-UNREAD for 1.12). |
 | [`npc_text`](01-texts.md#npc_text) | identity | 1 | Identity of the gossip menu texts (`npc_text`): the page shown when an NPC opens a menu. |
 | [`npc_text_option`](01-texts.md#npc_text_option) | set | 1 | Options of a menu text: each slot points to a `broadcast_text` (D9d); the client picks one at random according to the probabilities. |

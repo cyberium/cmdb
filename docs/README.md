@@ -14,7 +14,9 @@ Project started on **2026-12-15** after the decision to stop working on the thre
 | [`db/schema.mariadb.sql`](../db/schema.mariadb.sql), [`db/schema.postgresql.sql`](../db/schema.postgresql.sql) | MariaDB and PostgreSQL dialects, generated from the same model |
 | [`column-coverage-v1.1.tsv`](column-coverage-v1.1.tsv) | Coverage matrix: what became of each column of the three source databases |
 
-The database itself is [`../db/`](../db/README.md) (schema, data, version); pending changes are in
-[`../updates/`](../updates/README.md). Releases are built by `tools/release.py` (SQL export `tools/export_sql.py`,
-offline proof `tools/dump_check.py`) and published by the workflows `release` (a new version), `weekly` (the weekly
-consolidation) and `nightly` (while updates wait).
+The database itself is [`../db/`](../db/README.md) (schema, data, version); changes come as one update per pull
+request, see [`../updates/`](../updates/README.md) (checked and applied by the robot, `tools/robot.py`, workflows
+`robot-review` and `robot-apply`). Releases are built by `tools/release.py` (SQL export `tools/export_sql.py`, offline
+proof `tools/dump_check.py`, server diffs `tools/patch.py`) and published by the workflows `release` (by hand: a new
+SS), `prerelease` (every Sunday, when updates were applied) and `nightly` (after each applied update); the names
+`CMDB-SS.RR[-AASS[.NNNN]]` come from `schema/version.py`.

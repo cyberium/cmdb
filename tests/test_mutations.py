@@ -161,14 +161,15 @@ def inject_a(c) -> list[tuple[str, list]]:
     c.execute("UPDATE page_text_version SET expansion_mask = 2 WHERE page_text_id = ? AND expansion_mask = 6", (pid,))
     copy_row(c, "page_text_version", "page_text_id = ? AND expansion_mask = 2", (pid,), expansion_mask=4)
     out.append(("T13 identical versions split", [("audit", "12", f"page_text_id={pid} masks")]))
-    # R1-R3 (D64): identity of the base (R2 and R3 on the same row: R3 overrides the channel of R2)
+    # R1-R3 (D64, D67): identity of the base (R2 and R3 on the same row: R3 overrides the channel of R2)
     c.execute("UPDATE meta_release SET version_minor = 9")
     out.append(("R1 meta_release version differs from db/VERSION", [("audit", "9", "db/VERSION says")]))
-    c.execute("UPDATE meta_release SET channel = 'stable', build_date = '2026-12-16T00:00:00Z', content_sha256 = ?",
+    c.execute("UPDATE meta_release SET channel = 'release', build_date = '2026-12-16T00:00:00Z', content_sha256 = ?",
               ("0" * 64,))
     out.append(("R2 release row whose fingerprint is not the content", [("audit", "9", "content_sha256 differs")]))
-    c.execute("UPDATE meta_release SET channel = 'nightly', pending_updates = 0")
-    out.append(("R3 nightly release without pending update", [("audit", "9", "nightly release with 0 pending")]))
+    c.execute("UPDATE meta_release SET channel = 'prerelease', pending_updates = 3")
+    out.append(("R3 prerelease with updates applied since its anchor",
+                [("audit", "9", "updates applied since its anchor")]))
     out += inject_translations(c)
     return out
 

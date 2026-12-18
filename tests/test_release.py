@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Counter-proof of db/, the updates and the release files (D64): tools/db.py, tools/updates.py and
-tools/dump_check.py must catch errors.
+"""Counter-proof of db/ and the release files (D64): tools/db.py and tools/dump_check.py must catch errors (the
+updates: tests/test_updates.py).
 
     python3 -I tests/test_release.py        # also under pytest (needs out/cmdb.sqlite)
 
@@ -11,11 +11,7 @@ character of a text, the last digit of a double, NULL -> '', a lost escape, a lo
 CHECK, a dropped index, a dropped foreign key, a table missing from the drop list, a broken quote) and every mutation
 must be reported. db/: a small db/ folder dumped from the small base builds back to the same content and is
 canonical; altered (two rows swapped, a double written another way, an extra statement, a header that differs from
-the schema), it is reported. Updates: a schema statement, a statement that changes no row, a foreign key violation, a
-contract table, meta_release, an incomplete statement, an empty file, a bad file name, two pending updates changing the
-same row, two whose result depends on their order: all refused, the base unchanged; correct updates applied, then
-consolidated into db/: next minor version, queue emptied, content = base + updates, canonical; an empty queue gives no
-version, --major gives 2.0. Fingerprint: one changed cell changes content_sha256, the file layout does not.
+the schema), it is reported. Fingerprint: one changed cell changes content_sha256, the file layout does not.
 """
 from __future__ import annotations
 
@@ -137,24 +133,8 @@ def check_sql_files(tmp: Path) -> list[str]:
 
 CT = "(SELECT MIN(entry) FROM creature_template)"
 IT = "(SELECT MIN(entry) FROM item_template)"
-UP_A = f"UPDATE creature_template SET scale = 2.5 WHERE entry = {CT};\n"
-UP_B = f"UPDATE item_template SET buy_price = buy_price + 1 WHERE entry = {IT};\n"
-BAD_UPDATES = {   # {case: {file name: text}}
-    "schema statement": {"a.sql": UP_A + "ALTER TABLE creature_template ADD COLUMN x INTEGER;\n"},
-    "statement that changes no row": {"a.sql": "UPDATE creature_template SET scale = 2 WHERE entry = -1;\n"},
-    "foreign key violation": {"a.sql": "UPDATE meta_flag_legacy SET expansion_bit = 64 "
-                                       "WHERE rowid = (SELECT MIN(rowid) FROM meta_flag_legacy);\n"},
-    "contract table of the schema": {"a.sql": "UPDATE meta_expansion SET client_build = 5876 WHERE expansion_bit = 1;\n"},
-    "meta_release": {"a.sql": "UPDATE meta_release SET title = 'x';\n"},
-    "incomplete statement": {"a.sql": "UPDATE creature_template SET scale = 2\n"},
-    "empty update": {"a.sql": "-- nothing\n"},
-    "bad file name": {"A-1.sql": UP_A},
-    "two pending updates change the same row": {"a.sql": UP_A, "b.sql": UP_A.replace("2.5", "3.5")},
-    "pending updates depend on their order": {
-        "a.sql": f"UPDATE creature_template SET scale = (SELECT buy_price FROM item_template WHERE entry = {IT}) "
-                 f"WHERE entry = {CT};\n",
-        "b.sql": UP_B},
-}
+CHANGES = (f"UPDATE creature_template SET scale = 2.5 WHERE entry = {CT}",
+           f"UPDATE item_template SET buy_price = buy_price + 1 WHERE entry = {IT}")
 DB_MUTATIONS = {   # {case: function(text of the first data file with >= 2 rows) -> altered text}
     "two rows swapped": lambda t: _swap(t),
     "double written another way": lambda t: t,          # replaced below on a file with a double
@@ -169,16 +149,8 @@ def _swap(text: str) -> str:
     return "\nINSERT INTO ".join([head] + rows)
 
 
-def make_root(tmp: Path, files: dict[str, str]) -> Path:
-    root = Path(tempfile.mkdtemp(dir=tmp))
-    for name, text in files.items():
-        (root / name).write_text(text, encoding="utf-8")
-    return root
-
-
-def check_db_and_updates(tmp: Path) -> list[str]:
+def check_db(tmp: Path) -> list[str]:
     import db as DBT
-    import updates as UP
     import version as VER
     problems = []
     base = tmp / "upd.sqlite"
@@ -192,7 +164,7 @@ def check_db_and_updates(tmp: Path) -> list[str]:
     db = tmp / "db"
     (db / "data").mkdir(parents=True)
     shutil.copyfile(ROOT / "db/schema.sql", db / "schema.sql")
-    VER.write(1, 4, db / "VERSION")
+    VER.write(1, 4, path=db / "VERSION")
     DBT.dump(base, db)
     if DBT.check(db):
         problems.append(f"clean db/ reported: {DBT.check(db)[:2]}")
@@ -217,22 +189,13 @@ def check_db_and_updates(tmp: Path) -> list[str]:
         if not DBT.check(db):
             problems.append(f"db/ mutation not caught: {case}")
         target.write_bytes(original)
-    # updates
-    for case, files_ in BAD_UPDATES.items():
-        if UP.check(built, make_root(tmp, files_), audit=False, verbose=False) == 0:
-            problems.append(f"updates accepted: {case}")
-        if release.content_sha256(sqlite3.connect(built)) != before:
-            problems.append(f"base changed by refused updates: {case}")
-    root = make_root(tmp, {"a_scale.sql": UP_A, "b_price.sql": UP_B})
-    if UP.check(built, root, audit=False, verbose=False):
-        problems.append("two independent pending updates refused")
+    # fingerprint: a changed cell changes it, the file layout does not
     work = tmp / "upd-work.sqlite"
     shutil.copyfile(built, work)
     conn = sqlite3.connect(work, isolation_level=None)
-    conn.execute("PRAGMA foreign_keys = ON")
-    got = UP.apply_all(conn, root)
-    if [x["rows"] for x in got] != [{"creature_template update": 1}, {"item_template update": 1}]:
-        problems.append(f"correct updates counted {got}")
+    for st in CHANGES:
+        if conn.execute(st).rowcount != 1:
+            problems.append(f"fingerprint: {st} changes no row in the small base")
     updated = release.content_sha256(conn)
     if updated == before:
         problems.append("fingerprint unchanged by changed cells")
@@ -240,25 +203,13 @@ def check_db_and_updates(tmp: Path) -> list[str]:
     if release.content_sha256(conn) != updated:
         problems.append("fingerprint changed by VACUUM (file layout)")
     conn.close()
-    # consolidation: db/ + queue -> next minor, queue emptied, content = base + updates
-    new = DBT.consolidate(db=db, updates=root, audit=False)
-    if new != "1.5" or VER.read(db / "VERSION") != (1, 5) or UP.load(root):
-        problems.append(f"consolidation gave version {new}, queue {[u.name for u in UP.load(root)]}")
-    if release.content_sha256(sqlite3.connect(DBT.build(tmp / "after.sqlite", db))) != updated:
-        problems.append("consolidated db/ differs from the base with its updates")
-    if DBT.check(db):
-        problems.append(f"consolidated db/ not canonical: {DBT.check(db)[:2]}")
-    if DBT.consolidate(db=db, updates=root, audit=False) is not None:
-        problems.append("consolidation of an empty queue made a version")
-    if DBT.consolidate(major=True, db=db, updates=root, audit=False) != "2.0":
-        problems.append("major consolidation did not give 2.0")
     return problems
 
 
 def run() -> list[str]:
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        return check_sql_files(tmp) + check_db_and_updates(tmp)
+        return check_sql_files(tmp) + check_db(tmp)
 
 
 def test_release():
@@ -267,6 +218,6 @@ def test_release():
 
 if __name__ == "__main__":
     probs = run()
-    print("\n".join(probs) if probs else "release counter-proof: every SQL file, db/ file and update error caught; clean exports identical; "
-          "consolidation = base + updates; fingerprint stable")
+    print("\n".join(probs) if probs else "release counter-proof: every SQL file and db/ file error caught; clean exports "
+          "identical; fingerprint stable")
     sys.exit(1 if probs else 0)

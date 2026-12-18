@@ -125,7 +125,7 @@ UNIT_ROWS = """
 11  pet_in_combat          11      11      11      mapped           Pet in combat; runtime state, set in a few templates
 13  silenced               13      13      13      mapped           Silenced; runtime state (auras), a template value is sent and read as is
 14  cannot_swim            -       -       14      client_only      Cannot swim (3.x client, CGUnit_C::CanSwim)
-15  swimming               15      15      15      mapped           Swim animation; also OR-ed at spawn from the movement state (Creature::UpdateEntry)
+15  can_swim               15      15      15      mapped           Can swim: the client may show it swimming in deep water (without it a non-player unit walks on the bottom; cannot_swim wins); also OR-ed at spawn from the movement state (Creature::UpdateEntry) {v:UNIT_FLAG_SWIMMING t:UNIT_FLAG_SWIMMING w:UNIT_FLAG_SWIMMING}
 16  untargetable           16      16      16      mapped           Not targetable by attacks or spells
 17  pacified               17      17      17      mapped           Pacified (no attacks); usually runtime, set in a few templates
 18  stunned                18      18      18      mapped           Stunned; usually runtime, set in a few templates
@@ -155,7 +155,7 @@ UNIT_PVP_BIT = 1 << 12
 SPAWN_PVP_ROW = ("36  pvp                    12      12      -       mapped           PvP flagged at spawn (v/t: UNIT_FLAG_PVP; "
                  "the spawn template replaces the template's UnitFlags); w: no column, PvP in creature_spawn_addon.pvp_flags\n")
 UNIT_CLIENT = ("UNIT_FIELD_FLAGS update field: the stored value is sent as is at spawn (Creature::UpdateEntry), "
-               "OR-ed with runtime in_combat / pet_in_combat / player_controlled / possessed / swimming")
+               "OR-ed with runtime in_combat / pet_in_combat / player_controlled / possessed / can_swim")
 UNIT_FLAGS = domain(f"{CT}.unit_flags",
                     fields={"v": [Field(CT, "UnitFlags", mask=0xFFFFFFFF & ~UNIT_PVP_BIT, shared=f"{CT}.pvp_flags")],
                             "t": [Field(CT, "UnitFlags", mask=0xFFFFFFFF & ~UNIT_PVP_BIT, shared=f"{CT}.pvp_flags")],

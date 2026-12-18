@@ -518,7 +518,7 @@ Client: server only (option shown if `required & creature UNIT_NPC_FLAGS` is non
 ### `creature_template.unit_flags`
 
 Legacy: v: `creature_template.UnitFlags`; t: `creature_template.UnitFlags`; w: `creature_template.UnitFlags`. Enums: v: UnitFlags; t: UnitFlags; w: UnitFlags.
-Client: UNIT_FIELD_FLAGS update field: the stored value is sent as is at spawn (Creature::UpdateEntry), OR-ed with runtime in_combat / pet_in_combat / player_controlled / possessed / swimming.
+Client: UNIT_FIELD_FLAGS update field: the stored value is sent as is at spawn (Creature::UpdateEntry), OR-ed with runtime in_combat / pet_in_combat / player_controlled / possessed / can_swim.
 v/t: UnitFlags 0x1000 (PvP) belongs to creature_template.pvp_flags (D31 Q2). Twin domain creature_spawn_template_version.unit_flags (legacy -1 = inherit) keeps it as pvp (sem 36).
 
 | bit | flag | status | v | t | w | meaning (enumerators when they differ) |
@@ -538,7 +538,7 @@ v/t: UnitFlags 0x1000 (PvP) belongs to creature_template.pvp_flags (D31 Q2). Twi
 | 12 | `pvp_deprecated` | client_only | — | — | 0x1000 ·897 ·r0+3 | Pre-3.0.3 PvP bit: 3.3.5a reads PvP from UNIT_FIELD_BYTES_2 (pvp_flags.pvp); read by no WotLK core code |
 | 13 | `silenced` | mapped | 0x2000 ·0 ·r8+2 | 0x2000 ·0 ·r8+3 | 0x2000 ·0 ·r10+3 | Silenced; runtime state (auras), a template value is sent and read as is |
 | 14 | `cannot_swim` | client_only | — | — | 0x4000 ·22 ·r0+0 | Cannot swim (3.x client, CGUnit_C::CanSwim) |
-| 15 | `swimming` | mapped | 0x8000 ·2186 ·r1+0 | 0x8000 ·4543 ·r1+1 | 0x8000 ·25973 ·r1+2 | Swim animation; also OR-ed at spawn from the movement state (Creature::UpdateEntry) |
+| 15 | `can_swim` | mapped | 0x8000 ·2186 ·r1+0 | 0x8000 ·4543 ·r1+1 | 0x8000 ·25973 ·r1+2 | Can swim: the client may show it swimming in deep water (without it a non-player unit walks on the bottom; cannot_swim wins); also OR-ed at spawn from the movement state (Creature::UpdateEntry) `SWIMMING` |
 | 16 | `untargetable` | mapped | 0x10000 ·0 ·r6+1 | 0x10000 ·0 ·r6+2 | 0x10000 ·0 ·r7+2 | Not targetable by attacks or spells |
 | 17 | `pacified` | mapped | 0x20000 ·4 ·r12+0 | 0x20000 ·1 ·r12+4 | 0x20000 ·0 ·r12+4 | Pacified (no attacks); usually runtime, set in a few templates |
 | 18 | `stunned` | mapped | 0x40000 ·5 ·r9+0 | 0x40000 ·5 ·r9+0 | 0x40000 ·10 ·r14+5 | Stunned; usually runtime, set in a few templates |
@@ -563,7 +563,7 @@ v/t: UnitFlags 0x1000 (PvP) belongs to creature_template.pvp_flags (D31 Q2). Twi
 ### `creature_spawn_template_version.unit_flags`
 
 Legacy: v: `creature_spawn_data_template.UnitFlags` null=-1; t: `creature_spawn_data_template.UnitFlags` null=-1; w: `creature_spawn_data_template.UnitFlags` null=-1. Enums: v: UnitFlags; t: UnitFlags; w: UnitFlags.
-Client: UNIT_FIELD_FLAGS update field: the stored value is sent as is at spawn (Creature::UpdateEntry), OR-ed with runtime in_combat / pet_in_combat / player_controlled / possessed / swimming.
+Client: UNIT_FIELD_FLAGS update field: the stored value is sent as is at spawn (Creature::UpdateEntry), OR-ed with runtime in_combat / pet_in_combat / player_controlled / possessed / can_swim.
 
 | bit | flag | status | v | t | w | meaning (enumerators when they differ) |
 |---:|---|---|---|---|---|---|
@@ -582,7 +582,7 @@ Client: UNIT_FIELD_FLAGS update field: the stored value is sent as is at spawn (
 | 12 | `pvp_deprecated` | client_only | — | — | 0x1000 ·201 ·r0+3 | Pre-3.0.3 PvP bit: 3.3.5a reads PvP from UNIT_FIELD_BYTES_2 (pvp_flags.pvp); read by no WotLK core code |
 | 13 | `silenced` | mapped | 0x2000 ·76 ·r8+2 | 0x2000 ·185 ·r8+3 | 0x2000 ·201 ·r10+3 | Silenced; runtime state (auras), a template value is sent and read as is |
 | 14 | `cannot_swim` | client_only | — | — | 0x4000 ·201 ·r0+0 | Cannot swim (3.x client, CGUnit_C::CanSwim) |
-| 15 | `swimming` | mapped | 0x8000 ·77 ·r1+0 | 0x8000 ·199 ·r1+1 | 0x8000 ·212 ·r1+2 | Swim animation; also OR-ed at spawn from the movement state (Creature::UpdateEntry) |
+| 15 | `can_swim` | mapped | 0x8000 ·77 ·r1+0 | 0x8000 ·199 ·r1+1 | 0x8000 ·212 ·r1+2 | Can swim: the client may show it swimming in deep water (without it a non-player unit walks on the bottom; cannot_swim wins); also OR-ed at spawn from the movement state (Creature::UpdateEntry) `SWIMMING` |
 | 16 | `untargetable` | mapped | 0x10000 ·76 ·r6+1 | 0x10000 ·185 ·r6+2 | 0x10000 ·201 ·r7+2 | Not targetable by attacks or spells |
 | 17 | `pacified` | mapped | 0x20000 ·76 ·r12+0 | 0x20000 ·185 ·r12+4 | 0x20000 ·201 ·r12+4 | Pacified (no attacks); usually runtime, set in a few templates |
 | 18 | `stunned` | mapped | 0x40000 ·76 ·r9+0 | 0x40000 ·185 ·r9+0 | 0x40000 ·201 ·r14+5 | Stunned; usually runtime, set in a few templates |

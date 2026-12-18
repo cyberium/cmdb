@@ -87,25 +87,34 @@ cols("meta_expansion", {
                       values="5875 (1.12.1), 8606 (2.4.3), 12340 (3.3.5a)", proof="contract rows of db/schema.sql"),
 })
 
-tab("meta_release", "Identity of the base (D62, D64), one row: its version, its channel and the fingerprint of its "
-    "content. A core compares it with the manifest of the latest release of its major (`latest.json` of the release "
-    "`v<major>`). A local build holds a `dev` row; `tools/release.py` completes it for a release. Replaces `db_version`.")
+tab("meta_release", "Identity of the base (D62, D67), one row: its state `CMDB-SS.RR[-AASS[.NNNN]]` (schema/version.py), "
+    "its channel and the fingerprint of its content. A core compares it with the manifest of the channel it follows "
+    "(release, prerelease or nightly). A local build holds a `dev` row; `tools/release.py` completes it for a "
+    "release. Replaces `db_version`.")
 cols("meta_release", {
     "release_id": D("Key of the single row.", values="1", proof="CHECK release_id = 1"),
-    "version_major": D("Major version of the base: a core reads the bases of its own major only.",
-                       values=">= 1", proof="db/VERSION; D64"),
-    "version_minor": D("Minor version of the base: one more at each consolidation of the pending updates into db/ "
-                       "(every week, or by hand), or for a schema addition a core of the same major still reads.",
-                       values=">= 0", proof="db/VERSION; D64"),
-    "channel": D("How the base was built: `stable` (the files of db/ at a version), `nightly` (db/ + the pending updates "
-                 "of updates/, rebuilt every day while there are some), `dev` (a local build).",
-                 values="`stable`, `nightly`, `dev`", proof="tools/release.py; D64"),
+    "version_major": D("SS: the human release. One more at each release made by hand (workflow `release`).",
+                       values=">= 1", proof="db/VERSION; D67"),
+    "version_minor": D("RR: the schema revision within SS. 00 at a release whose schema is the previous release's "
+                       "(01 otherwise); one more at each change of the schema (`tools/db.py schema-revision`, checked by "
+                       "`tools/check.py`). A core reads the schema of the state where it appeared.",
+                       values=">= 0", proof="db/VERSION; D67"),
+    "prerelease_week": D("AASS: the week of the series, (ISO year - 2000) * 100 + ISO week (2652, 2653, 2701...). A "
+                         "release opens the series of its week, a Sunday prerelease a new one.",
+                         values=">= 0, e.g. `2653`", null="a release, and a local build before the first series",
+                         proof="db/VERSION; D67"),
+    "channel": D("How the base was built: `release` (a version made by hand, the default channel of the cores), "
+                 "`prerelease` (the Sunday version, when updates were applied that week), `nightly` (the state after "
+                 "each applied update), `dev` (a local build).",
+                 values="`release`, `prerelease`, `nightly`, `dev`", proof="tools/release.py; D67"),
     "build_date": D("Date and time the release was built.", values="ISO-8601 UTC, e.g. `2026-12-17T05:31:02Z`",
                     null="a local build", proof="tools/release.py"),
-    "title": D("Title of the release.", values="`cmdb v1.0`, `cmdb nightly 2026-12-17 (v1.0 + 3 updates)`; "
-                                            "`cmdb v1.0 (local build)`", proof="tools/release.py, tools/db.py"),
-    "pending_updates": D("Number of pending updates of updates/ applied over db/.",
-                         values=">= 0; 0 in a stable release and a local build", proof="tools/release.py; D64"),
+    "title": D("Title of the release: its name (schema/version.py).",
+               values="`CMDB-02.00`, `CMDB-02.00-2653 (prerelease)`, `CMDB-02.00-2653.0003 (nightly)`; "
+                      "`CMDB-02.00-2653 (local build)`", proof="tools/release.py, tools/db.py"),
+    "pending_updates": D("NNNN: the updates applied since the latest anchor (release or prerelease), i.e. the files of "
+                         "`updates/applied/` (one more after each update applied by the robot).",
+                         values=">= 0; 0 in a release, a prerelease and a local build", proof="tools/release.py; D67"),
     "content_sha256": D("Fingerprint of the content: SHA-256 of a canonical encoding of every table but this one "
                         "(definition in tools/release.py, recomputed independently by tools/audit.py). Two bases with "
                         "the same fingerprint hold the same data.", values="64 lower-case hexadecimal digits",

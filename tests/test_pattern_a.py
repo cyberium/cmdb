@@ -5,8 +5,9 @@
 
 For each of the 7 Pattern A tables, random changes (seeded) on entities present in several expansions: a column of
 one expansion set to the value of another expansion (an override disappears or appears), to a new value, or the same
-change in every expansion (the base moves, overrides may merge). The statements are applied as an update
-(tools/updates.py rules: every statement changes a row, foreign keys); then, read as each core reads the base, the
+change in every expansion (the base moves, overrides may merge). The statements are checked as an update
+(tools/updates.py check: every statement changes a row, foreign keys, independent proof of the normalization), which
+must find nothing to normalize (the SQL of rewrite() is canonical already); then, read as each core reads the base, the
 values that changed must be exactly the ones asked, and tools/audit.py --invariants must pass (canonical form: no
 override equal to its base, no two equal overrides).
 """
@@ -14,7 +15,6 @@ from __future__ import annotations
 
 import random
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -89,16 +89,15 @@ def run(seed: int = 1764) -> list[str]:
                     if not (old[c] == v and type(old[c]) is type(v)):
                         want[(k, e, c)] = v
             sql = rewrite(before, table, changes)
-            conn = sqlite3.connect(work, isolation_level=None)
-            conn.execute("PRAGMA foreign_keys = ON")
-            try:
-                if sql:
-                    UP.apply_update(conn, UP.Update(f"test_{table}", "\n".join(sql) + "\n"))
-            except UP.UpdateError as ex:
-                problems.append(f"{table}: the statements are refused: {ex}")
-                conn.close()
-                continue
-            conn.close()
+            if sql:
+                f = tmp / f"test_{table}.sql"
+                f.write_text("\n".join(sql) + "\n", encoding="utf-8")
+                res = UP.check(f, before, out_base=work, audit=False, verbose=False)
+                if not res["accepted"]:
+                    problems.append(f"{table}: the statements are refused: {res['reasons']}")
+                    continue
+                if res["normalized"]:
+                    problems.append(f"{table}: the SQL of rewrite() is not canonical: normalized {res['normalized']}")
             a, b = CmdbReader(before), CmdbReader(work)
             got = {}
             try:

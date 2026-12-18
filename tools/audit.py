@@ -18,13 +18,17 @@ Correct : SQL foreign keys; per-expansion references (a row of mask m only point
           unique); [13] spawn group
           references by group type; [14] lineage invariant (D49: an entity's own data never serves two lineages
           of a recycled id); [15] translations of child rows present in every expansion of their mask (except
-          a quest objective without English text in an expansion, D58 / D59: no goal row there, its quest there).
+          a quest objective without English text in an expansion, D58 / D59: no goal row there, its quest there);
+          [16] domain of every cell, as the servers accept it (the declared type of its column: INTEGER a 32-bit
+          integer, BIGINT a 64-bit integer, DOUBLE PRECISION a finite number, TEXT / VARCHAR(n) a text without NUL of
+          at most n characters; never a BLOB; NULL only where the column accepts it).
 Complete: entity keys of every source table present for each expansion (via meta_id_remap),
           compared with the counted exclusion rules (out/rules.tsv).
 Prints a compact report (examples of each failure); exit code 1 if a hard invariant fails.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -550,7 +554,8 @@ def check_contracts(c):
     n = sum(len(v) for v in bad.values())
     say(f"[9] meta contracts = their source of truth (DDL contract rows, schema/override_bits.py, schema/flags, "
         f"meta_release: db/VERSION, the content fingerprint): "
-        f"{n} difference(s)" + ("" if not bad else "  " + "; ".join(f"{t}: {v[:3]}" for t, v in bad.items())))
+        f"{n} difference(s)" + ("" if not bad else "  " + "; ".join(
+            f"{t}: {v if t == 'meta_release' else v[:3]}" for t, v in bad.items())))   # meta_release: few, all shown
     if bad:
         FAIL.append("meta contracts")
 
@@ -584,27 +589,35 @@ def _fingerprint(c) -> str:
 
 
 def release_contract(c, bad) -> None:
-    """meta_release: one row of the version of db/VERSION; a local build (channel 'dev': no date, no fingerprint, no
-    pending update) or a release (channel 'stable' without pending update, or 'nightly' with some; a date; a
-    fingerprint equal to the content)."""
+    """meta_release (D67): one row of the version of db/VERSION (SS, RR); a local build (channel 'dev': no date, no
+    fingerprint, no update counted, the week of db/VERSION) or a release: 'release' (no week, no update), 'prerelease'
+    (a week, no update) or 'nightly' (a week, the updates applied since the anchor); a date; a fingerprint equal to the
+    content."""
     import re
     import version as V
-    rows = _rows(c, "SELECT version_major, version_minor, channel, build_date, pending_updates, content_sha256 "
-                    "FROM meta_release")
+    rows = _rows(c, "SELECT version_major, version_minor, prerelease_week, channel, build_date, pending_updates, "
+                    "content_sha256 FROM meta_release")
     if len(rows) != 1:
         bad["meta_release"].append(f"{len(rows)} rows instead of 1")
         return
-    major, minor, channel, date, pending, fp = rows[0]
-    if (major, minor) != V.read():
-        bad["meta_release"].append(f"version {major}.{minor}, db/VERSION says {V.text(*V.read())}")
+    major, minor, week, channel, date, pending, fp = rows[0]
+    ss, rr, series = V.read_series()
+    if (major, minor) != (ss, rr):
+        bad["meta_release"].append(f"version {major}.{minor}, db/VERSION says {V.text(ss, rr, series)}")
     if channel == "dev":
         if date is not None or fp is not None or pending:
             bad["meta_release"].append(f"local build with release fields {(date, pending, fp)}")
+        if week != series:
+            bad["meta_release"].append(f"local build of week {week}, db/VERSION says {series}")
     else:                                   # each condition on its own: several errors are all reported
-        if channel not in ("stable", "nightly"):
+        if channel not in ("release", "prerelease", "nightly"):
             bad["meta_release"].append(f"channel {channel!r}")
-        if (channel == "stable") != (pending == 0):
-            bad["meta_release"].append(f"{channel} release with {pending} pending updates")
+        if channel != "nightly" and pending:
+            bad["meta_release"].append(f"{channel} release with {pending} updates applied since its anchor")
+        if (channel == "release") != (week is None):
+            bad["meta_release"].append(f"{channel} release with week {week}")
+        if channel != "release" and week != series:
+            bad["meta_release"].append(f"{channel} release of week {week}, db/VERSION says {series}")
         if not date or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", date):
             bad["meta_release"].append(f"build date {date!r}")
         if fp != _fingerprint(c):
@@ -947,6 +960,62 @@ COVER = [
 ]
 
 
+DOUBLE_MAX = "1.7976931348623157e308"
+VARCHAR_N = re.compile(r"VARCHAR\((\d+)\)")
+
+
+def domain_condition(typ: str, name: str, notnull: bool) -> str | None:
+    """SQL condition true for a cell of column `name` outside the domain of its declared type (None: a type outside the
+    portable set of the format)."""
+    q, t = f'"{name}"', typ.upper()
+    conds = [f"{q} IS NULL"] if notnull else []
+    if t == "INTEGER":
+        conds.append(f"(typeof({q}) NOT IN ('integer', 'null') OR {q} NOT BETWEEN -2147483648 AND 2147483647)")
+    elif t == "BIGINT":
+        conds.append(f"typeof({q}) NOT IN ('integer', 'null')")
+    elif t == "DOUBLE PRECISION":
+        conds.append(f"(typeof({q}) NOT IN ('real', 'integer', 'null') OR abs({q}) > {DOUBLE_MAX})")
+    elif t == "TEXT" or VARCHAR_N.fullmatch(t):
+        m = VARCHAR_N.fullmatch(t)
+        conds.append(f"(typeof({q}) NOT IN ('text', 'null') OR instr(CAST({q} AS BLOB), x'00') > 0"
+                     + (f" OR length({q}) > {m.group(1)}" if m else "") + ")")
+    else:
+        return None
+    return " OR ".join(conds)
+
+
+def check_domains(c):
+    """[16] every cell inside the domain of its declared type, as MariaDB (strict) and PostgreSQL accept it: one scan
+    per table, one counter per column."""
+    bad = Counter()
+    for t in tables(c):
+        info = list(c.execute(f'PRAGMA table_info("{t}")'))
+        key = pk(c, t) or ["rowid"]
+        conds = []
+        for _, name, typ, notnull, _, _ in info:
+            cond = domain_condition(typ, name, bool(notnull))
+            if cond is None:
+                bad[(t, name)] += 1
+                EXAMPLES[("dom", t, name)].append(f"type {typ!r} outside the portable set")
+                continue
+            conds.append((name, typ, cond))
+        if not conds:
+            continue
+        counts = c.execute("SELECT " + ", ".join(f"SUM(CASE WHEN {cond} THEN 1 ELSE 0 END)" for _, _, cond in conds)
+                           + f' FROM "{t}"').fetchone()
+        for (name, typ, cond), n in zip(conds, counts):
+            if n:
+                bad[(t, name)] += n
+                for r in c.execute(f'SELECT {", ".join(chr(34) + k + chr(34) for k in key)}, typeof("{name}"), '
+                                   f'substr(quote("{name}"), 1, 40) FROM "{t}" WHERE {cond} LIMIT 3'):
+                    EXAMPLES[("dom", t, name)].append(f"{dict(zip(key, r[:-2]))}: {r[-2]} {r[-1]} (not {typ})")
+    say(f"[16] cells outside the domain of their column (type, range, length, NUL, BLOB, NULL): {sum(bad.values())}"
+        + ("" if not bad else "  " + ", ".join(f"{t}.{col}: {n} e.g. {EXAMPLES[('dom', t, col)][:3]}"
+                                                for (t, col), n in bad.items())))
+    if bad:
+        FAIL.append("domain")
+
+
 def check_coverage(c):
     say("[8] key coverage (source key present for the same expansion in cmdb; missing = excluded by a counted rule):")
     remap = defaultdict(set)
@@ -1006,6 +1075,7 @@ def main():
     check_spawn_groups(c, ex)
     check_lineages(c, lin)
     check_child_translations(c)
+    check_domains(c)
     if WRITE_KEPT and not INVARIANTS and not FAIL:
         KEPT_FILE.write_text(
             '"""Orphans of the source databases kept by the conversion (R-ORPHAN-KEPT, D35, D49): references to a row\n'

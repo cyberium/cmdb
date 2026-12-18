@@ -1,23 +1,23 @@
-# Every day, while updates wait in updates/: build db/ + the pending updates, check them, and replace the rolling
-# pre-release `nightly` (files cmdb-nightly-<date>-v<version>*) when the content changed. With an empty queue the
-# nightly is removed: the newest version holds everything. A core finds it at releases/download/nightly/manifest.json.
+# The nightly state (D67): CMDB-SS.RR-AASS.NNNN, db/ with the NNNN updates applied since the latest anchor (release or
+# prerelease). Started by the robot after each applied update (workflow robot-apply), by the workflows release and
+# prerelease after a new anchor (NNNN = 0000: the manifest points to it), by a push that changes db/schema.sql, or by
+# hand. The rolling pre-release `nightly` holds the cumulative diff from the anchor and every incremental diff since it,
+# in the 4 formats, each proven (origin + diff = target, cell by cell) by tools/release.py; when the schema differs
+# from the anchor's, the full base instead of the cumulative diff (no diff crosses a schema change). A server on the
+# nightly channel follows releases/download/nightly/manifest.json, a server on the prerelease channel its `anchor`.
 name: nightly
 
 on:
-  schedule:
-    - cron: "17 5 * * *"
+  push:
+    branches: [main]
+    paths: [db/schema.sql]
   workflow_dispatch:
-    inputs:
-      force:
-        description: "Publish even if the content did not change"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: nightly
   cancel-in-progress: false
 
 jobs:
@@ -26,97 +26,70 @@ jobs:
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
-      FORCE: ${{ inputs.force || false }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: main
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
 
-      - name: Pending updates?
+      - name: A series open, its anchor published?
         id: q
         run: |
-          n=$(find updates -maxdepth 1 -name '*.sql' | wc -l)
-          echo "pending: $n"
-          if [ "$n" -gt 0 ]; then
+          if python3 -I tools/release.py --channel nightly --needs > "$RUNNER_TEMP/needs.txt"; then
             echo "go=true" >> "$GITHUB_OUTPUT"
           else
-            gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
-            echo "no pending update: no nightly"
+            echo "no nightly now (see above): the anchor of the series starts it"
           fi
 
-      - name: Checks of the database and of the queue
-        if: steps.q.outputs.go == 'true'
-        run: python3 -I tools/check.py -j 4
-
-      - name: Build the nightly files (db/ + queue, meta_release, audit, SQL files proven cell by cell, manifest)
+      - name: Build the nightly files (cumulative and incremental diffs; the full base after a schema change), proven
         if: steps.q.outputs.go == 'true'
         id: b
         run: |
-          python3 -I tools/release.py --channel nightly --commit "$GITHUB_SHA" --keep-work --offline-proof mysql \
-            --url-base "https://github.com/$GITHUB_REPOSITORY/releases/download"
-          d=$(ls -d out/release/cmdb-nightly-*); echo "dir=$d" >> "$GITHUB_OUTPUT"; echo "stem=$(basename "$d")" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/manifests"
+          gh release download nightly -p manifest.json -O "$RUNNER_TEMP/manifests/nightly.json" 2>/dev/null || true
+          rm -rf out/release
+          python3 -I tools/release.py --channel nightly --commit "$(git rev-parse HEAD)" \
+            --manifests "$RUNNER_TEMP/manifests" --url-base "https://github.com/$GITHUB_REPOSITORY/releases/download"
+          d=$(find out/release -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          if [ -n "$d" ]; then echo "dir=$d" >> "$GITHUB_OUTPUT"; else echo "nothing to publish"; fi
 
-      - name: Content changed since the current nightly?
-        if: steps.q.outputs.go == 'true'
-        id: changed
+      - name: Carry the incremental diffs already published, check every file
+        if: steps.b.outputs.dir != ''
         env:
           D: ${{ steps.b.outputs.dir }}
         run: |
-          fp() { python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['content_sha256'])" "$1"; }
-          new=$(fp "$D/manifest.json"); old=""
-          if gh release download nightly -p manifest.json -O "$RUNNER_TEMP/nightly.json" 2>/dev/null; then
-            old=$(fp "$RUNNER_TEMP/nightly.json")
+          while read -r f; do
+            [ -n "$f" ] && gh release download nightly -p "$f" -D "$D"
+          done < "$D/carried.txt"
+          (cd "$D" && sha256sum -c SHA256SUMS)
+
+      - name: Publish (update the rolling pre-release `nightly`; never removed first)
+        if: steps.b.outputs.dir != ''
+        env:
+          D: ${{ steps.b.outputs.dir }}
+        run: |
+          git fetch -q origin main
+          if [ "$(git show origin/main:db/VERSION)" != "$(cat db/VERSION)" ]; then
+            echo "a new anchor or schema revision was made meanwhile: this nightly is out of date, not published"; exit 0
           fi
-          if [ "$new" != "$old" ] || [ "$FORCE" = "true" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"; echo "content $new (current nightly: ${old:-none}): publishing"
-          else
-            echo "content unchanged ($new): nothing to publish"
-          fi
-
-      - name: Throw-away MariaDB and PostgreSQL servers
-        if: steps.changed.outputs.publish == 'true'
-        run: |
-          docker run -d --name cmdb-mariadb -e MARIADB_ROOT_PASSWORD=cmdb -p 3306:3306 mariadb:11.8 \
-            --innodb-buffer-pool-size=2G --max-allowed-packet=256M
-          docker run -d --name cmdb-postgres -e POSTGRES_PASSWORD=cmdb -p 5432:5432 postgres:17 \
-            -c shared_buffers=1GB -c max_wal_size=4GB -c fsync=off -c synchronous_commit=off -c full_page_writes=off
-          python3 -m pip install --quiet -r requirements-ci.txt
-          for i in $(seq 90); do docker exec cmdb-mariadb mariadb-admin -uroot -pcmdb ping >/dev/null 2>&1 && break; sleep 2; done
-          for i in $(seq 90); do docker exec cmdb-postgres pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done
-          printf '%s\n' '{"mariadb": {"host": "127.0.0.1", "port": 3306, "user": "root", "password": "cmdb"},' \
-            ' "postgresql": {"host": "127.0.0.1", "port": 5432, "user": "postgres", "password": "cmdb",' \
-            '                "default_database": "postgres"}}' > "$RUNNER_TEMP/servers.json"
-
-      - name: MariaDB - import the nightly file with the server's client, compare every cell
-        if: steps.changed.outputs.publish == 'true'
-        env:
-          D: ${{ steps.b.outputs.dir }}
-          S: ${{ steps.b.outputs.stem }}
-        run: >-
-          python3 -I tools/server_check.py --server mariadb --config "$RUNNER_TEMP/servers.json" --no-timing
-          --base "$D/work/cmdb.sqlite" --json out/server-check-mariadb.json --load-dump "$D/$S-mariadb.sql.gz"
-          --client "docker exec -i cmdb-mariadb mariadb -uroot -pcmdb {db}"
-
-      - name: PostgreSQL - import the nightly file with the server's client, compare every cell
-        if: steps.changed.outputs.publish == 'true'
-        env:
-          D: ${{ steps.b.outputs.dir }}
-          S: ${{ steps.b.outputs.stem }}
-        run: >-
-          python3 -I tools/server_check.py --server postgresql --config "$RUNNER_TEMP/servers.json" --no-timing
-          --base "$D/work/cmdb.sqlite" --json out/server-check-postgresql.json --load-dump "$D/$S-postgresql.sql.gz"
-          --client "docker exec -i cmdb-postgres psql -q -v ON_ERROR_STOP=1 -U postgres -d {db}"
-
-      - name: Publish (replace the rolling pre-release `nightly`)
-        if: steps.changed.outputs.publish == 'true'
-        env:
-          D: ${{ steps.b.outputs.dir }}
-        run: |
           title=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['title'])" "$D/manifest.json")
-          gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
-          gh release create nightly "$D"/*.gz "$D/manifest.json" "$D/SHA256SUMS" --target "$GITHUB_SHA" \
-            --prerelease --latest=false --title "$title" --notes-file "$D/NOTES.md"
+          head=$(git rev-parse HEAD)
+          shopt -s nullglob
+          files=("$D"/*.gz)
+          if gh release view nightly >/dev/null 2>&1; then
+            [ ${#files[@]} -gt 0 ] && gh release upload nightly "${files[@]}" --clobber
+            gh release upload nightly "$D/manifest.json" "$D/SHA256SUMS" --clobber
+            keep=$( (cd "$D" && ls *.gz manifest.json SHA256SUMS 2>/dev/null) )
+            gh release view nightly --json assets --jq '.assets[].name' | while read -r a; do
+              grep -qxF "$a" <<< "$keep" || gh release delete-asset nightly "$a" --yes
+            done
+            git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$head:refs/tags/nightly"
+            gh release edit nightly --title "$title" --notes-file "$D/NOTES.md" --prerelease --latest=false
+          else
+            gh release create nightly "${files[@]}" "$D/manifest.json" "$D/SHA256SUMS" --target "$head" \
+              --prerelease --latest=false --title "$title" --notes-file "$D/NOTES.md"
+          fi
