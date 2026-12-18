@@ -58,8 +58,11 @@ jobs:
               > "$RUNNER_TEMP/message.txt"
             git commit -q --cleanup=verbatim -F "$RUNNER_TEMP/message.txt"
             if git push origin HEAD:main; then
+              tag=$(python3 -I -c "$py; print(V.name(*v, form='tag'))")
+              git push origin "HEAD:refs/tags/$tag"   # now, while this commit is the head of main (the token of
+                                                      # the workflows may only tag the head through the API)
               echo "go=true" >> "$GITHUB_OUTPUT"
-              echo "tag=$(python3 -I -c "$py; print(V.name(*v, form='tag'))")" >> "$GITHUB_OUTPUT"
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
               echo "dir=out/release/$(python3 -I -c "$py; print(V.name(*v, form='file'))")" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -119,7 +122,7 @@ jobs:
           D: ${{ steps.c.outputs.dir }}
         run: |
           title=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1]))['title'])" "$D/manifest.json")
-          gh release create "$T" "$D"/*.gz "$D/manifest.json" "$D/SHA256SUMS" --target "$(git rev-parse HEAD)" \
+          gh release create "$T" "$D"/*.gz "$D/manifest.json" "$D/SHA256SUMS" --verify-tag \
             --title "$title" --notes-file "$D/NOTES.md" --prerelease --latest=false
           python3 -I tools/robot.py old-releases --kind prerelease --keep 4 | while read -r old; do
             gh release view "$old" --json assets --jq '.assets[].name' | grep '\.gz$' | grep -v -- '-from-' \

@@ -89,7 +89,8 @@ jobs:
             done
             git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$head:refs/tags/nightly"
             gh release edit nightly --title "$title" --notes-file "$D/NOTES.md" --prerelease --latest=false
-          else
-            gh release create nightly "${files[@]}" "$D/manifest.json" "$D/SHA256SUMS" --target "$head" \
+          else                                     # the tag by git first: the API may only tag the head of main
+            git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$head:refs/tags/nightly"
+            gh release create nightly "${files[@]}" "$D/manifest.json" "$D/SHA256SUMS" --verify-tag \
               --prerelease --latest=false --title "$title" --notes-file "$D/NOTES.md"
           fi
