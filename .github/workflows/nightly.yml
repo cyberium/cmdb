@@ -8,9 +8,9 @@
 name: nightly
 
 on:
-  push:
+  push:                           # a change of the content pushed by hand (the robot starts it itself)
     branches: [main]
-    paths: [db/schema.sql]
+    paths: [db/schema.sql, "db/data/**", "updates/applied/**"]
   workflow_dispatch:
 
 permissions:
