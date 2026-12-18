@@ -33,6 +33,11 @@ apply    A maintainer comments `/apply <sha>` (workflow robot-apply), naming the
                   authored by the author of the pull request (login only), message = title + body (closing keywords
                   neutralized) + "Closes <repo>#N", pushed to main; the pull request closed with a comment. Refused or
                   failed: a comment with the reasons, nothing pushed, exit 1.
+team     A pull request by a member of the team (author association OWNER, MEMBER or COLLABORATOR, given by the
+         event): `review --team` says so in the comment, and `post-review --author LOGIN` starts robot-apply itself
+         (workflow_dispatch, the reviewed commit, the author as commenter: publish checks his write access) when the
+         update is mergeable. Other pull requests wait for a maintainer's `/apply <sha>`. After an application, the
+         branch of the pull request is deleted when it is in this repository (a fork's branch is its owner's).
 old-releases  The tags of the releases (--kind release) or prereleases (--kind prerelease) beyond the newest --keep
          (schema/version.py parse_tag), oldest first: the workflows release and prerelease delete their full bases
          and keep their diffs (D67: full bases of the 10 newest releases and of the 4 newest prereleases).
@@ -126,7 +131,7 @@ def no_mention(text: str) -> str:
     return text.replace("@", "@​")
 
 
-def compose(r: dict, check: dict | None, report_md: str | None, refs: dict) -> str:
+def compose(r: dict, check: dict | None, report_md: str | None, refs: dict, team: bool = False) -> str:
     """The review comment: verdict, checks, warnings, statements, then the report (shortened to fit GitHub)."""
     ok = r.get("accepted")
     lines = [MARKER_REVIEW, f"## cmdb robot: {'mergeable' if ok else 'refused'}", ""]
@@ -152,7 +157,10 @@ def compose(r: dict, check: dict | None, report_md: str | None, refs: dict) -> s
         if check.get("warnings"):
             lines += ["", "**Warnings of the check**:", ""] + [f"- {w}" for w in check["warnings"][:30]]
         lines.append("")
-    if ok:
+    if ok and team:
+        lines += ["The author is a member of the team: the robot applies it now (the same checks again on `main`, "
+                  "then one commit that closes this pull request).", ""]
+    elif ok:
         lines += ["To apply it, a maintainer comments:", "", "```", f"/apply {r['head']}", "```", "",
                   "naming this very commit: a later push needs a new review and a new command. The robot checks it "
                   "again on `main` at that time, applies it into `db/` and closes this pull request with one commit.",
@@ -306,11 +314,11 @@ def build_bases(out: Path) -> tuple[Path, Path | None, dict]:
 
 
 # ------------------------------------------------------------------ review
-def review(pr: int, head: str, repo: str, out: Path, comment: bool) -> int:
+def review(pr: int, head: str, repo: str, out: Path, comment: bool, team: bool = False) -> int:
     out.mkdir(parents=True, exist_ok=True)
     files = pr_files(repo, pr)
     kind, path, reasons = classify(files)
-    r = {"pr": pr, "head": head, "kind": kind, "path": path, "accepted": False, "reasons": reasons}
+    r = {"pr": pr, "head": head, "kind": kind, "path": path, "accepted": False, "reasons": reasons, "team": team}
     check = report_md = None
     refs: dict = {}
     if kind == "code":
@@ -345,7 +353,7 @@ def review(pr: int, head: str, repo: str, out: Path, comment: bool) -> int:
     except (RobotError, SystemExit, json.JSONDecodeError) as ex:     # SystemExit: a tool of release.py stopped
         r["accepted"] = False
         r["reasons"].append(str(ex))
-    body = compose(r, check, report_md, refs)
+    body = compose(r, check, report_md, refs, team)
     (out / "comment.md").write_text(body)
     (out / "robot.json").write_text(json.dumps(r, indent=1))
     if comment:
@@ -354,7 +362,7 @@ def review(pr: int, head: str, repo: str, out: Path, comment: bool) -> int:
     return 0 if r["accepted"] else 1
 
 
-def publish_review(d: Path, repo: str) -> int:
+def publish_review(d: Path, repo: str, author: str | None = None) -> int:
     """Write job of the review: post the comment written by the read-only job and set the commit status, when the
     pull request is still at the reviewed head (a newer push has its own run)."""
     r = json.loads((d / "robot.json").read_text())
@@ -375,6 +383,10 @@ def publish_review(d: Path, repo: str) -> int:
     post_comment(repo, pr, MARKER_REVIEW, no_mention(body[len(MARKER_REVIEW) + 1:]) if body.startswith(MARKER_REVIEW)
                  else no_mention(body))
     set_status(repo, head, bool(r.get("accepted")), status_text(bool(r.get("accepted")), r.get("effect")))
+    if r.get("accepted") and r.get("team") and author:      # a member of the team: applied without a command
+        sh(["gh", "workflow", "run", "robot-apply.yml", "--repo", repo, "--ref", "main", "-f", f"pr={pr}",
+            "-f", f"sha={head}", "-f", f"commenter={author}"], "gh workflow run robot-apply.yml")
+        print(f"pull request #{pr}: mergeable, by a member of the team: application started")
     return 0
 
 
@@ -486,6 +498,10 @@ def apply_publish(d: Path, commenter: str, repo: str, dry_run: bool = False) -> 
                      "diffs follow.", update=False)
         if pr_info(repo, pr).get("state") == "open":
             gh_api(f"repos/{repo}/pulls/{pr}", "-X", "PATCH", data={"state": "closed"})
+        head_repo = ((info.get("head") or {}).get("repo") or {}).get("full_name")
+        branch = (info.get("head") or {}).get("ref")
+        if head_repo == repo and branch and branch not in ("main", (info.get("base") or {}).get("ref")):
+            gh_api(f"repos/{repo}/git/refs/heads/{branch}", "-X", "DELETE")   # a fork's branch stays its owner's
     except RobotError as ex:            # pushed: never "not applied"; a second /apply is refused (Closes on main)
         print(f"pull request #{pr}: applied in {pushed}, but the comment or the closing failed: {ex}")
     print(f"pull request #{pr}: applied in {pushed}")
@@ -510,6 +526,7 @@ def main(argv=None) -> int:
     s.add_argument("--repo", default=repo)
     s.add_argument("--out", type=Path, default=ROOT / "out/robot")
     s.add_argument("--comment", action="store_true", help="comment on the pull request and set the commit status")
+    s.add_argument("--team", action="store_true", help="the author is a member of the team: applied when mergeable")
     c = sub.add_parser("apply-compute")
     c.add_argument("--pr", type=int, required=True)
     c.add_argument("--command", required=True, help="the body of the comment (`/apply <sha>`)")
@@ -518,6 +535,7 @@ def main(argv=None) -> int:
     q = sub.add_parser("post-review")
     q.add_argument("--dir", type=Path, required=True)
     q.add_argument("--repo", default=repo)
+    q.add_argument("--author", help="the author, a member of the team: start the application when mergeable")
     p = sub.add_parser("apply-publish")
     p.add_argument("--dir", type=Path, required=True)
     p.add_argument("--commenter", required=True)
@@ -529,9 +547,9 @@ def main(argv=None) -> int:
     o.add_argument("--repo", default=repo)
     a = ap.parse_args(argv)
     if a.cmd == "review":
-        return review(a.pr, a.head, a.repo, a.out, a.comment)
+        return review(a.pr, a.head, a.repo, a.out, a.comment, a.team)
     if a.cmd == "post-review":
-        return publish_review(a.dir, a.repo)
+        return publish_review(a.dir, a.repo, a.author)
     if a.cmd == "apply-compute":
         return apply_compute(a.pr, a.command, a.repo, a.out)
     if a.cmd == "apply-publish":

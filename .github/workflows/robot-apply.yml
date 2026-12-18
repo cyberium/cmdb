@@ -13,6 +13,17 @@ name: robot-apply
 on:
   issue_comment:
     types: [created]
+  workflow_dispatch:              # started by robot-review for a mergeable update of the team (or by a maintainer)
+    inputs:
+      pr:
+        description: "Number of the pull request"
+        required: true
+      sha:
+        description: "The commit reviewed by the robot (its head)"
+        required: true
+      commenter:
+        description: "Who asks for it (must have write access)"
+        required: true
 
 permissions:
   contents: read
@@ -20,8 +31,9 @@ permissions:
 jobs:
   compute:
     if: >-
-      github.event.issue.pull_request && startsWith(github.event.comment.body, '/apply')
-      && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+      github.event_name == 'workflow_dispatch' || (github.event.issue.pull_request
+      && startsWith(github.event.comment.body, '/apply')
+      && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -30,8 +42,8 @@ jobs:
       statuses: read
     env:
       GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.issue.number }}
-      COMMAND: ${{ github.event.comment.body }}
+      PR: ${{ inputs.pr || github.event.issue.number }}
+      COMMAND: ${{ github.event_name == 'workflow_dispatch' && format('/apply {0}', inputs.sha) || github.event.comment.body }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -50,7 +62,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: robot-apply-${{ github.event.issue.number }}
+          name: robot-apply-${{ inputs.pr || github.event.issue.number }}
           path: out/robot/apply/
           retention-days: 7
 
@@ -65,7 +77,7 @@ jobs:
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
-      COMMENTER: ${{ github.event.comment.user.login }}
+      COMMENTER: ${{ inputs.commenter || github.event.comment.user.login }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -78,7 +90,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: robot-apply-${{ github.event.issue.number }}
+          name: robot-apply-${{ inputs.pr || github.event.issue.number }}
           path: ${{ runner.temp }}/apply
 
       - name: Check the computed change, commit, push, close the pull request

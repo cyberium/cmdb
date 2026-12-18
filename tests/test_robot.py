@@ -74,6 +74,12 @@ def compose_failures(fn) -> list[str]:
         bad.append("verdict or reasons of a refused update")
     if "/apply" in no:
         bad.append("a refused update invites the command")
+    r_ok = {"head": "d" * 40, "path": OK, "accepted": True, "reasons": []}
+    team = fn(r_ok, None, None, {}, True)
+    if "applies it now" not in team or "/apply" in team:
+        bad.append("a mergeable update of the team asks for the command, or does not say it is applied now")
+    if "applies it now" in fn({**r_ok, "accepted": False, "reasons": ["x"]}, None, None, {}, True):
+        bad.append("a refused update of the team is said to be applied")
     if f"/apply {'a' * 40}" not in ok:
         bad.append("the command does not name the reviewed commit")
     if "@\u200b" not in fn({"head": "c" * 40, "path": OK, "accepted": False, "reasons": ["see @someone"]}, None, None, {}):
@@ -133,12 +139,12 @@ def broken_message_no_close(title, body, repo, pr):
     return R.commit_message(title, body, repo, pr).rsplit("Closes", 1)[0]
 
 
-def broken_compose_no_cut(r, c, m, refs):
-    return R.compose(r, c, None, refs) + "\n" + (m or "")
+def broken_compose_no_cut(r, c, m, refs, team=False):
+    return R.compose(r, c, None, refs, team) + "\n" + (m or "")
 
 
-def broken_compose_always_ok(r, c, m, refs):
-    return R.compose({**r, "accepted": True}, c, m, refs)
+def broken_compose_always_ok(r, c, m, refs, team=False):
+    return R.compose({**r, "accepted": True}, c, m, refs, team)
 
 
 def run() -> list[str]:

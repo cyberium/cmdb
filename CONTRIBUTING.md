@@ -12,7 +12,7 @@
      message;
    - the robot (no model) checks it against `main` and posts the implications: refused with reasons, or mergeable
      (commit status `cmdb-robot` on the commit it reviewed);
-   - the maintainer applies it by commenting `/apply <sha>`, naming that reviewed commit (if `main` moved and the update now changes other rows, the robot refuses: `/review` gives a new review). A job without write access
+   - if you are a member of the team (owner, member or collaborator of the repository), the robot applies a mergeable update by itself; otherwise the maintainer applies it by commenting `/apply <sha>`, naming that reviewed commit (if `main` moved and the update now changes other rows, the robot refuses: `/review` gives a new review). A job without write access
      runs the SQL, rewrites `db/data/` and moves the file to `updates/applied/<NNNN>_<name>.sql`. A job with write
      access, which never runs that SQL, checks the patch, runs the checks again and pushes one commit authored by
      you. Every Sunday, the applied updates become a prerelease (`updates/CMDB-SS.RR-AASS/`).
