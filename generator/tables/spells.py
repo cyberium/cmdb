@@ -128,14 +128,15 @@ def _spells(ctx) -> None:
 
 
 def _proc(ctx, sp) -> None:
-    """spell_proc_event: the 64-bit SpellFamilyMask of vanilla/tbc split into 32-bit words (a, b, c x 3)."""
+    """spell_proc_event: family_mask_<effect a/b/c>_<32-bit word 0..2>. v/t: SpellFamilyMask<effect> is 64-bit, split
+    in words 0 / 1; w: SpellFamilyMask<word A/B/C><effect> (Spells/SpellMgr.cpp: effect i = fields A_i | B_i << 32, C_i)."""
     n = ctx.norm
     fl = ctx.flags
     m = {"spell_id": ("entry", sp), "school_mask": ("SchoolMask", fl.fn("spell_proc.school_mask")), "spell_family_name": ("SpellFamilyName", same),
          "proc_flags": ("procFlags", fl.fn("spell_proc.proc_flags")), "proc_ex": ("procEx", fl.fn("spell_proc.proc_ex")), "ppm_rate": ("ppmRate", same), "custom_chance": ("CustomChance", same),
          "cooldown": ("Cooldown", same)}
     m.update({f"_m{i}": (f"SpellFamilyMask{i}", same) for i in range(3)})
-    m.update({f"_w{x}{k}": (f"SpellFamilyMask{x.upper()}{k}", same) for x in "abc" for k in range(3)})
+    m.update({f"_w{x}{k}": (f"SpellFamilyMask{'ABC'[k]}{'abc'.index(x)}", same) for x in "abc" for k in range(3)})
     per = n.rows("spell_proc_event", m)
     for e in EXPS:
         for d in per[e]:
@@ -147,7 +148,7 @@ def _proc(ctx, sp) -> None:
                         w = 0 if legacy is ABSENT else (u64(ctx, legacy, e) >> (32 * k)) & 0xFFFFFFFF if k < 2 else 0
                     d[f"family_mask_{x}_{k}"] = w
     sets.write(ctx, "spell_proc", per)
-    sets.write(ctx, "spell_proc_item_enchant", n.rows("spell_proc_item_enchant", {"enchant_id": ("entry", same), "ppm_rate": ("ppmRate", same)}))
+    sets.write(ctx, "spell_proc_item_enchant", n.rows("spell_proc_item_enchant", {"spell_id": ("entry", sp), "ppm_rate": ("ppmRate", same)}))
 
 
 def _satellites(ctx) -> None:

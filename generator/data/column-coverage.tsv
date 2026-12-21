@@ -2305,20 +2305,20 @@ spell_proc_event	SpellFamilyMask0	vt-	kept	spell_proc.family_mask_a_0, spell_pro
 spell_proc_event	SpellFamilyMask1	vt-	kept	spell_proc.family_mask_b_0, spell_proc.family_mask_b_1
 spell_proc_event	SpellFamilyMask2	vt-	kept	spell_proc.family_mask_c_0, spell_proc.family_mask_c_1
 spell_proc_event	SpellFamilyMaskA0	--w	kept	spell_proc.family_mask_a_0
-spell_proc_event	SpellFamilyMaskA1	--w	kept	spell_proc.family_mask_a_1
-spell_proc_event	SpellFamilyMaskA2	--w	kept	spell_proc.family_mask_a_2
-spell_proc_event	SpellFamilyMaskB0	--w	kept	spell_proc.family_mask_b_0
+spell_proc_event	SpellFamilyMaskA1	--w	kept	spell_proc.family_mask_b_0
+spell_proc_event	SpellFamilyMaskA2	--w	kept	spell_proc.family_mask_c_0
+spell_proc_event	SpellFamilyMaskB0	--w	kept	spell_proc.family_mask_a_1
 spell_proc_event	SpellFamilyMaskB1	--w	kept	spell_proc.family_mask_b_1
-spell_proc_event	SpellFamilyMaskB2	--w	kept	spell_proc.family_mask_b_2
-spell_proc_event	SpellFamilyMaskC0	--w	kept	spell_proc.family_mask_c_0
-spell_proc_event	SpellFamilyMaskC1	--w	kept	spell_proc.family_mask_c_1
+spell_proc_event	SpellFamilyMaskB2	--w	kept	spell_proc.family_mask_c_1
+spell_proc_event	SpellFamilyMaskC0	--w	kept	spell_proc.family_mask_a_2
+spell_proc_event	SpellFamilyMaskC1	--w	kept	spell_proc.family_mask_b_2
 spell_proc_event	SpellFamilyMaskC2	--w	kept	spell_proc.family_mask_c_2
 spell_proc_event	SpellFamilyName	vtw	kept	spell_proc.spell_family_name
 spell_proc_event	entry	vtw	kept	spell_proc.spell_id
 spell_proc_event	ppmRate	vtw	kept	spell_proc.ppm_rate
 spell_proc_event	procEx	vtw	flag	spell_proc.proc_ex
 spell_proc_event	procFlags	vtw	flag	spell_proc.proc_flags
-spell_proc_item_enchant	entry	vtw	kept	spell_proc_item_enchant.enchant_id
+spell_proc_item_enchant	entry	vtw	kept	spell_proc_item_enchant.spell_id
 spell_proc_item_enchant	ppmRate	vtw	kept	spell_proc_item_enchant.ppm_rate
 spell_script_target	entry	vtw	kept	spell_implicit_target.spell_id
 spell_script_target	inverseEffectMask	vtw	kept	spell_implicit_target.inverse_effect_mask

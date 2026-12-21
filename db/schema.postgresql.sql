@@ -2491,10 +2491,10 @@ CREATE TABLE spell_proc (
     PRIMARY KEY (spell_id, expansion_mask)
 );
 CREATE TABLE spell_proc_item_enchant (
-    enchant_id INTEGER NOT NULL,
+    spell_id BIGINT NOT NULL,
     expansion_mask INTEGER NOT NULL CHECK (expansion_mask BETWEEN 1 AND 255),
     ppm_rate DOUBLE PRECISION NOT NULL,
-    PRIMARY KEY (enchant_id, expansion_mask)
+    PRIMARY KEY (spell_id, expansion_mask)
 );
 CREATE TABLE spell_area (
     id INTEGER NOT NULL,
@@ -3452,6 +3452,7 @@ ALTER TABLE spell_override ADD CONSTRAINT fk_spell_override_1 FOREIGN KEY (id) R
 ALTER TABLE spell_effect ADD CONSTRAINT fk_spell_effect_1 FOREIGN KEY (spell_id) REFERENCES spell (id);
 ALTER TABLE spell_reagent ADD CONSTRAINT fk_spell_reagent_1 FOREIGN KEY (spell_id) REFERENCES spell (id);
 ALTER TABLE spell_proc ADD CONSTRAINT fk_spell_proc_1 FOREIGN KEY (spell_id) REFERENCES spell (id);
+ALTER TABLE spell_proc_item_enchant ADD CONSTRAINT fk_spell_proc_item_enchant_1 FOREIGN KEY (spell_id) REFERENCES spell (id);
 ALTER TABLE spell_area ADD CONSTRAINT fk_spell_area_1 FOREIGN KEY (spell_id) REFERENCES spell (id);
 ALTER TABLE spell_area ADD CONSTRAINT fk_spell_area_2 FOREIGN KEY (quest_start_id) REFERENCES quest_template (entry);
 ALTER TABLE spell_area ADD CONSTRAINT fk_spell_area_3 FOREIGN KEY (quest_end_id) REFERENCES quest_template (entry);

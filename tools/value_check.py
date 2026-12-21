@@ -704,7 +704,7 @@ SIMPLE = [
     ("achievement_reward", "achievement_reward", [("achievement_id", "entry"), ("gender", "gender")], ""),
     ("lfg_dungeon_template", "lfg_dungeon_template", [("dungeon_id", "dungeonId")], ""),
     ("lfg_dungeon_rewards", "lfg_dungeon_reward", [("dungeon_id", "dungeonId"), ("max_level", "maxLevel")], ""),
-    ("spell_proc_item_enchant", "spell_proc_item_enchant", [("enchant_id", "entry")], ""),
+    ("spell_proc_item_enchant", "spell_proc_item_enchant", [("spell_id", "entry")], ""),
     ("spell_chain", "spell_chain", [("spell_id", "spell_id")], ""),
     ("spell_group", "spell_group_version", [("spell_group_id", "Id")], ""),
     ("spell_group_spell", "spell_group_spell", [("spell_group_id", "Id"), ("spell_id", "SpellId")], ""),
@@ -1166,17 +1166,48 @@ def spec_creature_addon(ck: Checker):
     ck.cover("creature_addon.auras")
 
 
+def wotlk_family_columns(path: Path | None = None) -> dict[str, str]:
+    """cmdb family_mask_<effect a/b/c>_<word 0..2> -> the WotLK source column, read in the loader of the WotLK core
+    (SpellMgr::LoadSpellProcEvents): its SELECT gives the order of the columns, and
+    ClassFamilyMask(fields[i + a] | fields[i + b] << 32, fields[i + c]) the word each one is for effect i."""
+    text = (path or SRC.CORE_SRC[EXPS[-1]] / "Spells/SpellMgr.cpp").read_text(encoding="utf-8", errors="replace")
+    sel = re.search(r'Query\("SELECT ([^"]*) FROM spell_proc_event"\)', text)
+    comp = re.search(r"ClassFamilyMask\(\s*\(uint64\)fields\[i \+ (\d+)\]\.GetUInt32\(\)\s*\|\s*\(\(uint64\)fields\[i \+ "
+                     r"(\d+)\]\.GetUInt32\(\) << 32\),\s*fields\[i \+ (\d+)\]\.GetUInt32\(\)\)", text)
+    if not sel or not comp:
+        raise ValueError("the loader of spell_proc_event in the WotLK core changed: family masks not readable")
+    cols = [c.strip() for c in sel.group(1).split(",")]
+    return {f"family_mask_{x}_{w}": cols[int(off) + i] for i, x in enumerate("abc") for w, off in enumerate(comp.groups())}
+
+
+def family_mask_model_errors(cov: dict, mapping: dict[str, str]) -> list[str]:
+    """The model (coverage matrix) must feed each cmdb family mask column from the WotLK column that the core reads
+    for that effect and word: the masks are 0 in the sources, so only this check can see a transposition (D72)."""
+    bad = []
+    for col, src in sorted(mapping.items()):
+        got = cov.get(f"spell_proc_event.{src}")
+        if got is None or f"spell_proc.{col}" not in got[2].split(", "):
+            bad.append(f"spell_proc.{col}: the WotLK core reads it from {src}, the model maps {src} to "
+                       f"{got[2] if got else 'nothing'}")
+    return bad
+
+
 def spec_spell_proc(ck: Checker):
-    """spell_proc_event: v/t 64-bit family masks split in two 32-bit words; w three words."""
+    """spell_proc_event: v/t 64-bit family masks split in two 32-bit words; w three words, mapped as its core reads
+    them (wotlk_family_columns), the model checked against it."""
     def word(col, hi):
         def get(r):
             v = r[col] & 0xFFFFFFFFFFFFFFFF
             return (v >> 32) & 0xFFFFFFFF if hi else v & 0xFFFFFFFF
         return get
 
+    wmap = wotlk_family_columns()
+    for why in family_mask_model_errors(ck.cov, wmap):
+        ck.error("spell_proc", "family mask fed by another WotLK column than its core reads", "w", why)
+
     def extra(e):
         if ck.has(e, "spell_proc_event", "SpellFamilyMaskA0"):
-            return [(f"family_mask_{x.lower()}_{i}", f"SpellFamilyMask{x}{i}", None) for x in "ABC" for i in range(3)]
+            return [(col, src, None) for col, src in wmap.items()]
         out = []
         for j, x in enumerate("abc"):
             out += [(f"family_mask_{x}_0", word(f"SpellFamilyMask{j}", False), f"spell_proc_event.SpellFamilyMask{j}"),

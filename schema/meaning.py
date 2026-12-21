@@ -143,9 +143,9 @@ WHEN: dict[tuple[str, str], tuple] = {
 CROSS: set[tuple[str, str, str]] = {
     ("spell_template", "School", "SchoolMask"),
     ("creature_template", "HeroicEntry", "DifficultyEntry1"),
-    ("spell_proc_event", "SpellFamilyMask0", "SpellFamilyMaskA0"),
-    ("spell_proc_event", "SpellFamilyMask1", "SpellFamilyMaskB0"),
-    ("spell_proc_event", "SpellFamilyMask2", "SpellFamilyMaskC0"),
+    ("spell_proc_event", "SpellFamilyMask0", "SpellFamilyMaskA0"),     # effect 0 (w: word A = bits 0-31, B = 32-63)
+    ("spell_proc_event", "SpellFamilyMask1", "SpellFamilyMaskA1"),     # effect 1
+    ("spell_proc_event", "SpellFamilyMask2", "SpellFamilyMaskA2"),     # effect 2
 }
 # Bit columns not named *flag* / *mask* and not in the registry.
 BITS: set[tuple[str, str]] = set()
@@ -1091,11 +1091,11 @@ ref("spell_pet_auras", "pet", "creature_template")
 # spell_proc_event
 same("spell_proc_event", "Cooldown CustomChance ppmRate")
 converted("spell_proc_event", "SchoolMask", ("registry:spell_proc.school_mask",), REGISTRY)
-single("spell_proc_event", "SpellFamilyMaskA1 SpellFamilyMaskA2 SpellFamilyMaskB1 SpellFamilyMaskB2 SpellFamilyMaskC1 SpellFamilyMaskC2", "w")
+single("spell_proc_event", "SpellFamilyMaskC0 SpellFamilyMaskC1 SpellFamilyMaskC2", "w")   # word 2 (bits 64-95): WotLK only
 key("spell_proc_event", "entry")
 converted("spell_proc_event", "procEx", ("registry:spell_proc.proc_ex",), REGISTRY)
 converted("spell_proc_event", "procFlags", ("registry:spell_proc.proc_flags",), REGISTRY)
-dbc("spell_proc_event", "SpellFamilyMask0 SpellFamilyMask1 SpellFamilyMask2 SpellFamilyMaskA0 SpellFamilyMaskB0 SpellFamilyMaskC0", "the spell family masks of the expansion (3 x 32 bits per effect in w)")
+dbc("spell_proc_event", "SpellFamilyMask0 SpellFamilyMask1 SpellFamilyMask2 SpellFamilyMaskA0 SpellFamilyMaskA1 SpellFamilyMaskA2 SpellFamilyMaskB0 SpellFamilyMaskB1 SpellFamilyMaskB2", "the spell family masks of the expansion (w: word A / B / C of effect 0 / 1 / 2)")
 same_enum("spell_proc_event", "SpellFamilyName", "SpellFamily", ack={"enum-def": "rename only: 17 SPELLFAMILY_UNK3 = SPELLFAMILY_PET"})
 
 # spell_proc_item_enchant

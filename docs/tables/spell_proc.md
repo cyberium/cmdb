@@ -41,11 +41,11 @@ A family mask of 0 for an effect = this row sets no limit for that effect: the f
 
 How often the enchantment of a weapon triggers. The row is named by the spell the enchantment casts when it triggers, given for its first rank; it also counts for the higher ranks.
 
-- **Key:** `enchant_id`, `expansion_mask`.
+- **Key:** `spell_id`, `expansion_mask`.
 
 | Column | Type | Meaning |
 |---|---|---|
-| `enchant_id` | integer | The spell cast by the enchantment (for example *Holy Strength* for Crusader): a row of [`spell`](spell.md), its first rank. Despite the name, it is not the number of the enchantment. |
+| `spell_id` | integer | The spell cast by the enchantment when it triggers (for example *Holy Strength* for Crusader), not the number of the enchantment: a row of [`spell`](spell.md), its first rank. |
 | `expansion_mask` | integer | Expansions this row counts for. |
 | `ppm_rate` | real | Average number of triggers per minute: the chance of each hit depends on the speed of the weapon. |
 

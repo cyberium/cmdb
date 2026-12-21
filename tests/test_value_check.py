@@ -16,6 +16,7 @@ reference copied raw instead of remapped (spawn_group.WorldState, 16/12: caught 
 and in the D42 archive legacy_creature_stats: an old value changed, a float moved; a kept fallback of the source
 (creature_cls_override, D44) with a wrong value; two gossip texts of a menu in another order, two at one place of
 the list (D70).
+And the WotLK family masks of spell_proc transposed in the model (D72), checked against the loader of the core.
 """
 from __future__ import annotations
 
@@ -232,6 +233,18 @@ def run(base: Path) -> list[tuple[str, bool, str]]:
         for name, table, kind, key in injected:
             hits = [f"{k}: {x}" for (t, k), (n, ex) in ck.errors.items() if t == table and k.startswith(kind) for x in ex if key in x]
             results.append((name, bool(hits), hits[0] if hits else f"not detected (expected {table} / {kind} / {key})"))
+        # D72: the model transposed the WotLK family mask words (letter = word, digit = effect in the core); the masks
+        # are 0 in the sources, so the structural check against the loader of the core is the one that sees it
+        wmap = V.wotlk_family_columns()
+        clean = V.family_mask_model_errors(ck.cov, wmap)
+        old = dict(ck.cov)
+        for x in "ABC":
+            for i in range(3):
+                pres, status, _ = old[f"spell_proc_event.SpellFamilyMask{x}{i}"]
+                old[f"spell_proc_event.SpellFamilyMask{x}{i}"] = (pres, status, f"spell_proc.family_mask_{x.lower()}_{i}")
+        bad = V.family_mask_model_errors(old, wmap)
+        results.append(("family masks transposed in the model", not clean and len(bad) == 6,
+                        bad[0] if bad else f"not detected (clean: {clean})"))
         return results
 
 
