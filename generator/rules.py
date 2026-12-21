@@ -54,6 +54,7 @@ RULES = {
     "R-LOC-FL-SHOWN": "first-level text of an expansion whose English text there is empty (or, quest objective, whose goal row is absent there while the quest exists), anchored by D54 to the English text of other expansions: written for that expansion too, as its core shows it in place of the empty English text (D58, D59; per expansion)",
     "R-LOC-GOAL-KEPT": "quest objective translated for a slot without goal row in any expansion (no English objective) by the first level of an expansion where the quest exists: kept for that expansion only, as its core loads it with the quest and sends it in SMSG_QUEST_QUERY_RESPONSE (D59; identity, per kept expansion)",
     "R-GOSSIP-OR": "gossip_menu rows that differ only by the dropped script_id merged with an OR condition (synthetic condition)",
+    "R-GOSSIP-ORDER": "order of the texts of a gossip menu, implicit in the legacy rows (the cores keep the greatest condition_id met, else the last unconditional row loaded, primary key order), written as the list gossip_menu_text.check_order (first met wins) since the condition ids are re-allocated (D70; per row)",
 }
 
 

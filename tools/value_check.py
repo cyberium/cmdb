@@ -2013,6 +2013,74 @@ def spec_gossip_menu(ck: Checker):
                 ck.error("gossip_menu_text", "merged rows: condition is not the OR of their conditions", e, f"{k}: {cs} -> {a['condition_id']}")
         T.finish()
     ck.cover("gossip_menu.entry", "gossip_menu.text_id", "gossip_menu.condition_id")
+    gossip_text_choice(ck)
+
+
+GOSSIP_MAX_CONDITIONS = 12          # 2^12 assignments per menu at most (the sources have 7)
+
+
+def gossip_text_choice(ck: Checker):
+    """The text each menu shows (D70), simulated on every true / false assignment of the conditions of the menu.
+    Legacy: Player::GetGossipTextId (pinned, R-GOSSIP-PRIORITY) run literally over the rows in primary key order
+    (entry, text_id, script_id), the order InnoDB returns them in: a row wins when it has no condition and no
+    conditional row won yet, or when its legacy condition_id is greater than the last winner's and is met; a condition
+    id absent from `conditions` is loaded as none. cmdb: the list by check_order (unique per menu and expansion), the
+    first row whose condition is empty or met. Truth is given per cmdb condition id (one content, one truth: the legacy
+    ids remapped onto it are compared by content elsewhere); a synthetic OR (R-GOSSIP-OR) is met when one of its
+    children is."""
+    conds = {r["id"]: r for r in ck.db.rows("conditions", "w")}
+    for e in EXPS:
+        rm = ck.db.remap("conditions", e)
+        known = {r[0] for r in ck.src[e].execute("SELECT condition_entry FROM conditions")}
+        src = defaultdict(list)
+        for r in ck.fetch(e, "gossip_menu", order="entry, text_id, script_id"):
+            c = r["condition_id"] if r["condition_id"] in known else 0
+            src[r["entry"]].append((r["text_id"], c, rm.get(c, c)))
+        db = defaultdict(list)
+        for r in ck.db.rows("gossip_menu_text", e):
+            db[r["gossip_menu_id"]].append((r["npc_text_id"], r["condition_id"], r["check_order"]))
+        for m in sorted(src.keys() | db.keys()):
+            legacy, rows = src.get(m, []), db.get(m, [])
+            places = [p for _, _, p in rows]
+            if len(set(places)) != len(places):
+                ck.error("gossip_menu_text", "two texts of a menu share a check_order", e, f"menu {m}: {sorted(places)}")
+                continue
+            rows.sort(key=lambda r: r[2])
+            var = sorted({k for _, c, k in legacy if c})
+            leaves = {}
+            for _, c, _ in rows:
+                if c is None or c in leaves:
+                    continue
+                r = conds.get(c)
+                kids = [v for v in (r["value_1"], r["value_2"], r["value_3"], r["value_4"]) if v] if r else []
+                if c in var:
+                    leaves[c] = [c]
+                elif r and r["condition_type"] == -2 and kids and all(k in var for k in kids):
+                    leaves[c] = kids
+                else:
+                    leaves[c] = None
+            bad = [c for c, lv in leaves.items() if lv is None]
+            if bad:
+                ck.error("gossip_menu_text", "text condition is none of the conditions of the source menu", e,
+                         f"menu {m}: conditions {bad} (source {var})")
+                continue
+            if len(var) > GOSSIP_MAX_CONDITIONS:
+                ck.error("gossip_menu_text", "too many conditions in a menu to simulate", e, f"menu {m}: {len(var)}")
+                continue
+            ck.stats["gossip_menu_text"]["menus simulated"] += 1
+            for bits in range(1 << len(var)):
+                met = {k for i, k in enumerate(var) if bits >> i & 1}
+                shown, last = None, 0
+                for t, c, k in legacy:                       # Player::GetGossipTextId
+                    if (not c and not last) or (c > last and k in met):
+                        shown, last = t, c
+                got = next((t for t, c, _ in rows if c is None or any(x in met for x in leaves[c])), None)
+                if got != shown:
+                    ck.error("gossip_menu_text", "menu shows another text", e,
+                             f"menu {m}: conditions met {sorted(met)}: legacy text {shown}, cmdb text {got}")
+                    break
+        ck.count("R-GOSSIP-ORDER", e, "gossip_menu_text.check_order", len({(m, t) for m, lst in src.items() for t, _, _ in lst}))
+    ck.cover("gossip_menu.condition_id")
 
 
 def spec_identities(ck: Checker):

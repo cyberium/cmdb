@@ -382,4 +382,33 @@ PINS = {
         P('w', 'Globals/ObjectMgr.h', 154, '!femaleText[locIdx].empty()'),
         P('w', 'Globals/ObjectMgr.h', 160, '!maleText[locIdx].empty()'),
     ),
+    # R-GOSSIP-ORDER (D70): Player::GetGossipTextId keeps the greatest condition_id met, else the last row without
+    # condition; rows come from an unordered SELECT (InnoDB: primary key order) into a multimap (equal keys keep the
+    # insertion order); an unknown condition is loaded as none
+    "gossip_text_order": (
+        P('v', 'Entities/Player.cpp', 12036, 'if ((!gossipMenu.conditionId && !lastConditionId) ||'),
+        P('v', 'Entities/Player.cpp', 12037, '(gossipMenu.conditionId > lastConditionId && sObjectMgr.IsConditionSatisfied(gossipMenu.conditionId'),
+        P('v', 'Entities/Player.cpp', 12039, 'lastConditionId = gossipMenu.conditionId;'),
+        P('v', 'Entities/Player.cpp', 12040, 'textId = gossipMenu.text_id;'),
+        P('v', 'Globals/ObjectMgr.cpp', 9264, 'Query("SELECT entry, text_id, script_id, condition_id FROM gossip_menu")'),
+        P('v', 'Globals/ObjectMgr.cpp', 9320, 'gMenu.conditionId = 0;'),
+        P('v', 'Globals/ObjectMgr.cpp', 9324, 'm_mGossipMenusMap.insert(GossipMenusMap::value_type(gMenu.entry, gMenu));'),
+        P('v', 'Globals/ObjectMgr.h', 301, 'typedef std::multimap<uint32, GossipMenus> GossipMenusMap;'),
+        P('t', 'Entities/Player.cpp', 12805, 'if ((!gossipMenu.conditionId && !lastConditionId) ||'),
+        P('t', 'Entities/Player.cpp', 12806, '(gossipMenu.conditionId > lastConditionId && sObjectMgr.IsConditionSatisfied(gossipMenu.conditionId'),
+        P('t', 'Entities/Player.cpp', 12808, 'lastConditionId = gossipMenu.conditionId;'),
+        P('t', 'Entities/Player.cpp', 12809, 'textId = gossipMenu.text_id;'),
+        P('t', 'Globals/ObjectMgr.cpp', 9933, 'Query("SELECT entry, text_id, script_id, condition_id FROM gossip_menu")'),
+        P('t', 'Globals/ObjectMgr.cpp', 9989, 'gMenu.conditionId = 0;'),
+        P('t', 'Globals/ObjectMgr.cpp', 9993, 'm_mGossipMenusMap.insert(GossipMenusMap::value_type(gMenu.entry, gMenu));'),
+        P('t', 'Globals/ObjectMgr.h', 321, 'typedef std::multimap<uint32, GossipMenus> GossipMenusMap;'),
+        P('w', 'Entities/Player.cpp', 14060, 'if ((!gossipMenu.conditionId && !lastConditionId) ||'),
+        P('w', 'Entities/Player.cpp', 14061, '(gossipMenu.conditionId > lastConditionId && sObjectMgr.IsConditionSatisfied(gossipMenu.conditionId'),
+        P('w', 'Entities/Player.cpp', 14063, 'lastConditionId = gossipMenu.conditionId;'),
+        P('w', 'Entities/Player.cpp', 14064, 'textId = gossipMenu.text_id;'),
+        P('w', 'Globals/ObjectMgr.cpp', 10370, 'Query("SELECT entry, text_id, script_id, condition_id FROM gossip_menu")'),
+        P('w', 'Globals/ObjectMgr.cpp', 10426, 'gMenu.conditionId = 0;'),
+        P('w', 'Globals/ObjectMgr.cpp', 10430, 'm_mGossipMenusMap.insert(GossipMenusMap::value_type(gMenu.entry, gMenu));'),
+        P('w', 'Globals/ObjectMgr.h', 350, 'typedef std::multimap<uint32, GossipMenus> GossipMenusMap;'),
+    ),
 }

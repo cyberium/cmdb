@@ -267,8 +267,9 @@ READ_NARROW: dict[tuple[str, str], Narrow] = {
                             P("w", "Globals/ObjectMgr.cpp", 4667, "if (current_level >= sWorld.getConfig(CONFIG_UINT32_MAX_PLAYER_LEVEL))"))),
 }
 
-# Target columns fed by the POSITION of the source column (array slot, season, school...), not by its value.
-POSITION_TARGETS = {"creature_action_spell.slot"}
+# Target columns fed by the POSITION of the source column (array slot, season, school...) or of the source row in an
+# order (the place of a gossip text in its list, D70: R-GOSSIP-ORDER), not by its value.
+POSITION_TARGETS = {"creature_action_spell.slot", "gossip_menu_text.check_order"}
 
 # Locale names: GetLocaleByName maps every other string to LOCALE_enUS, whose storage index is -1 (row ignored):
 # the 8 names below are the only values a core can interpret in a locale column.
@@ -384,6 +385,9 @@ rule("R-LOC-PROPAGATED", "excluded", "user decision D21: a translation applies t
 rule("R-POI-ICON", BIJ, "k -> k + 1 (k < 15), 15 -> 0, 16+ unchanged (proven here on the whole domain)")
 rule("R-ANIMPROGRESS", BIJ, "(255 p + 50) div 100 on 0..100, p + 155 above (proven here on the whole tinyint)")
 rule("R-REP-X100", BIJ, "x 100, exact, fits INTEGER (proven here on the whole mediumint)")
+rule("R-GOSSIP-ORDER", BIJ, "the order of the texts of a menu, implicit in the legacy rows (greatest condition_id met, "
+     "else the last unconditional row in primary key order), written as check_order (first met wins): the text each menu shows is simulated "
+     "on every assignment of its conditions (value_check.gossip_text_choice)", pins=_CP.PINS["gossip_text_order"])
 rule("R-GOSSIP-OR", "excluded", "rows told apart only by script_id, a column of the deferred script domain (D4): the OR "
      "condition keeps each condition")
 rule("R-DUP", NOE, "never applied: any application fails the check until it is proven (no detail declared)")

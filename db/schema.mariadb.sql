@@ -235,6 +235,7 @@ CREATE TABLE gossip_menu_text (
     npc_text_id INTEGER NOT NULL,
     expansion_mask INTEGER NOT NULL CHECK (expansion_mask BETWEEN 1 AND 255),
     condition_id INTEGER,
+    check_order INTEGER NOT NULL CHECK (check_order >= 1),
     PRIMARY KEY (gossip_menu_id, npc_text_id, expansion_mask)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_nopad_bin;
 CREATE TABLE gossip_menu_option (

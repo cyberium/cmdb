@@ -170,6 +170,11 @@ def inject_a(c) -> list[tuple[str, list]]:
     c.execute("UPDATE meta_release SET channel = 'prerelease', pending_updates = 3")
     out.append(("R3 prerelease with updates applied since its anchor",
                 [("audit", "9", "updates applied since its anchor")]))
+    # G1 (D70): two texts of a gossip menu at one place of its list in an expansion: which one shows is no longer defined
+    (gm,) = one(c, "SELECT gossip_menu_id FROM gossip_menu_text WHERE expansion_mask = 7 GROUP BY gossip_menu_id "
+                   "HAVING count(*) = 2 ORDER BY gossip_menu_id DESC LIMIT 1")
+    c.execute("UPDATE gossip_menu_text SET check_order = 5 WHERE gossip_menu_id = ?", (gm,))
+    out.append(("G1 two gossip texts of a menu share a place", [("audit", "5b", f"menu {gm} check_order 5")]))
     out += inject_translations(c)
     return out
 

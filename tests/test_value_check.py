@@ -14,7 +14,8 @@ npc_text option pointing to another broadcast_text; and for the corrections of 1
 reputation reward left in points, a merged condition comment truncated, a recycled-id lineage deleted; and a condition
 reference copied raw instead of remapped (spawn_group.WorldState, 16/12: caught by the designated-content comparison);
 and in the D42 archive legacy_creature_stats: an old value changed, a float moved; a kept fallback of the source
-(creature_cls_override, D44) with a wrong value.
+(creature_cls_override, D44) with a wrong value; two gossip texts of a menu in another order, two at one place of
+the list (D70).
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import value_check as V  # noqa: E402
 
 SPECS = ("conditions", "creature_template", "item_template", "quest_template", "spell", "spawns", "orphans", "loot", "texts",
-         "gameobject_template", "simple", "recycled", "cls_override")
+         "gameobject_template", "simple", "recycled", "cls_override", "gossip_menu")
 
 
 def one(c, q, params=()):
@@ -196,6 +197,23 @@ def inject(db: Path) -> list[tuple[str, str, str, str]]:
     # 24. D44: a kept fallback of the source (R-CLS-FALLBACK-KEPT) with a wrong value
     c.execute("UPDATE creature_cls_override SET armor = armor + 1 WHERE creature_id = 16510 AND expansion_mask = 2")
     out.append(("kept fallback value changed", "creature_cls_override", "value differs: armor", "(16510,)"))
+
+    # 25. D70: the text order of a menu read from the re-allocated condition ids (the bug found on 18/12): the two
+    # conditional texts of a vanilla menu swap their places
+    (m25,) = one(c, "SELECT gossip_menu_id FROM gossip_menu_text WHERE expansion_mask = 1 AND condition_id IS NOT NULL "
+                    "GROUP BY gossip_menu_id HAVING count(*) = 2 AND (SELECT count(*) FROM gossip_menu_text g "
+                    "WHERE g.gossip_menu_id = gossip_menu_text.gossip_menu_id AND g.expansion_mask & 1) = 2 "
+                    "ORDER BY gossip_menu_id LIMIT 1")
+    (s25,) = one(c, "SELECT SUM(check_order) FROM gossip_menu_text WHERE gossip_menu_id = ? AND expansion_mask = 1", (m25,))
+    c.execute("UPDATE gossip_menu_text SET check_order = ? - check_order WHERE gossip_menu_id = ? AND expansion_mask = 1",
+              (s25, m25))
+    out.append(("gossip texts in another order", "gossip_menu_text", "menu shows another text", f"menu {m25}:"))
+
+    # 26. two texts of a menu at one place: the choice is no longer defined
+    (m26,) = one(c, "SELECT gossip_menu_id FROM gossip_menu_text WHERE expansion_mask = 7 AND gossip_menu_id <> ? "
+                    "GROUP BY gossip_menu_id HAVING count(*) = 2 ORDER BY gossip_menu_id LIMIT 1", (m25,))
+    c.execute("UPDATE gossip_menu_text SET check_order = 1 WHERE gossip_menu_id = ?", (m26,))
+    out.append(("two gossip texts, one place", "gossip_menu_text", "two texts of a menu share a check_order", f"menu {m26}:"))
     c.commit()
     c.close()
     return out

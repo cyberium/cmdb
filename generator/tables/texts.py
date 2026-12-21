@@ -185,6 +185,76 @@ def _npc_texts(ctx, opts, heads) -> None:
                                        for (i, lst), m in ver.items() for s, b, p in lst])
 
 
+def _gossip_order(ctx, e: str, kept: set) -> dict:
+    """menu -> its text ids in the order the core of `e` prefers them (Player::GetGossipTextId): the greatest
+    condition_id met (first row loaded on a tie), else the last unconditional row loaded; rows are loaded in primary
+    key order (entry, text_id, script_id), an unknown condition is loaded as none. Rows of one text (R-GOSSIP-OR) must
+    be next to each other in that order, or no single row could stand for them."""
+    conds = {r["condition_entry"] for r in ctx.src.fetch(e, "conditions", ["condition_entry"])}
+    rows = defaultdict(list)
+    for r in sorted(ctx.src.fetch(e, "gossip_menu", ["entry", "text_id", "script_id", "condition_id"]),
+                    key=lambda r: (r["entry"], r["text_id"], r["script_id"])):
+        if (r["entry"], r["text_id"]) in kept:
+            rows[r["entry"]].append((r["condition_id"] if r["condition_id"] in conds else 0, r["text_id"]))
+    order = {}
+    for m, lst in rows.items():
+        texts: list[int] = []
+        for i in sorted(range(len(lst)), key=lambda i: (0, -lst[i][0], i) if lst[i][0] else (1, -i)):
+            t = lst[i][1]
+            if texts and texts[-1] == t:
+                continue
+            if t in texts:
+                raise ValueError(f"gossip_menu {m} ({e}): the rows of text {t} are not next to each other in the order "
+                                 "of the core, one row cannot stand for them (R-GOSSIP-OR)")
+            texts.append(t)
+        order[m] = texts
+    return order
+
+
+def _merged_order(lists: list[list]) -> list | None:
+    """One order of the union of the items that keeps each list's order (most preferred first; ties: smallest item),
+    or None when the lists contradict each other."""
+    succ, npred = defaultdict(set), defaultdict(int)
+    nodes = {x for lst in lists for x in lst}
+    for lst in lists:
+        for a, b in zip(lst, lst[1:]):
+            if b not in succ[a]:
+                succ[a].add(b)
+                npred[b] += 1
+    key = lambda x: (x[0], x[1] is not None, x[1] or 0)      # noqa: E731  (text id, condition id or none)
+    ready, out = sorted((x for x in nodes if not npred[x]), key=key), []
+    while ready:
+        x = ready.pop(0)
+        out.append(x)
+        for b in succ[x]:
+            npred[b] -= 1
+            if not npred[b]:
+                ready.append(b)
+        ready.sort(key=key)
+    return out if len(out) == len(nodes) else None
+
+
+def _gossip_check_order(ctx, per) -> None:
+    """gossip_menu_text.check_order (R-GOSSIP-ORDER, D70): the order the cores read in the legacy condition ids, which
+    the re-allocated ids no longer keep, written as a list tried from 1 up (the first met is shown). One list per menu
+    over its rows (text, condition) of every expansion when the expansions agree, so that identical rows still merge;
+    else one list per expansion."""
+    cond = {e: {(d["gossip_menu_id"], d["npc_text_id"]): d["condition_id"] for d in per[e]} for e in EXPS}
+    pref = {e: _gossip_order(ctx, e, set(cond[e])) for e in EXPS}
+    rank = {}
+    for m in sorted({m for e in EXPS for m in pref[e]}):
+        lists = {e: [(t, cond[e][(m, t)]) for t in pref[e][m]] for e in EXPS if m in pref[e]}
+        merged = _merged_order(list(lists.values()))
+        for e, lst in lists.items():
+            ref = merged if merged is not None else lst
+            for x in lst:
+                rank[(m, x[0], e)] = ref.index(x) + 1
+    for e in EXPS:
+        for d in per[e]:
+            d["check_order"] = rank[(d["gossip_menu_id"], d["npc_text_id"], e)]
+        ctx.rule("R-GOSSIP-ORDER", e, len(per[e]), "gossip_menu_text.check_order")
+
+
 def _gossip(ctx) -> None:
     n = ctx.norm
     sets.identity(ctx, "gossip_menu", "gossip_menu")
@@ -204,6 +274,7 @@ def _gossip(ctx) -> None:
             else:
                 out.append(lst[0])
         per[e] = out
+    _gossip_check_order(ctx, per)
     sets.write(ctx, "gossip_menu_text", per)
 
     def action_menu(v, e, r):

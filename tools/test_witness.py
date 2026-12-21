@@ -176,6 +176,20 @@ def test_gossip_rows_merged_by_or_condition():
         assert rows("SELECT condition_type FROM conditions WHERE id = ?", cid) == [(-2,)]
 
 
+def test_gossip_text_order():
+    """The cores show the text of the greatest legacy condition_id met; the condition ids were re-allocated, so that
+    order is written as a list, check_order, tried from 1 up (D70). Menu 85: Vanilla prefers 4796 (condition 25 > 16) although its cmdb condition
+    id is the smaller one; WotLK prefers 581 (4796 has no condition there). Menu 381: Vanilla / TBC prefer 4799, WotLK
+    prefers 4795 with the same two conditions: one order per expansion."""
+    def order(menu, bit):
+        return [r[0] for r in rows("SELECT npc_text_id FROM gossip_menu_text WHERE gossip_menu_id = ? AND (expansion_mask & ?) <> 0 "
+                                   "ORDER BY check_order", menu, bit)]
+    assert order(85, V) == [4796, 581] and order(85, W) == [581, 4796]
+    assert order(381, V) == order(381, T) == [4799, 4795] and order(381, W) == [4795, 4799]
+    assert rows("SELECT condition_id FROM gossip_menu_text WHERE gossip_menu_id = 85 AND npc_text_id = 4796 AND expansion_mask = 1") \
+        < rows("SELECT condition_id FROM gossip_menu_text WHERE gossip_menu_id = 85 AND npc_text_id = 581")
+
+
 def test_personal_vendor_list():
     assert rows("SELECT vendor_list_id, expansion_mask FROM creature_vendor_list WHERE creature_id = 66") == [(1000066, V | T | W)]
 

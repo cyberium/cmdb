@@ -352,8 +352,10 @@ def check_loot(c):
 def check_list_orders(c):
     """[5b] load orders well defined (GUIDE 2.5): in a loot of one expansion, objects and reference calls merge by
     their order number (item_id; COALESCE(placeholder_item_id, loot_reference_id)), unique like the source key
-    (entry, item); a creature has at most one personal and one shared vendor / trainer list per expansion."""
-    bad = Counter()
+    (entry, item); a creature has at most one personal and one shared vendor / trainer list per expansion; the texts
+    of a gossip menu have distinct places in its list per expansion (check_order: the first met is shown, D70).
+    Reported without failing: texts placed after a text without condition, never shown (the source has them)."""
+    bad, never = Counter(), {}
     for e in EXPS:
         b = BIT[e]
         q = """SELECT loot_type, loot_id, n, COUNT(*) FROM (
@@ -374,8 +376,21 @@ def check_list_orders(c):
                     bad[f"{kind} lists per creature"] += 1
                     if len(EXAMPLES[("order", kind)]) < 3:
                         EXAMPLES[("order", kind)].append(f"{e} creature {cid}: {own} personal, {shared} shared")
-    say(f"[5b] list orders well defined (loot order numbers unique, one personal + one shared list): {sum(bad.values())} violations"
+        q = ("SELECT gossip_menu_id, check_order, COUNT(*) FROM gossip_menu_text WHERE (expansion_mask & ?) <> 0 "
+             "GROUP BY gossip_menu_id, check_order HAVING COUNT(*) > 1")
+        for r in c.execute(q, (b,)):
+            bad["gossip text check_order not unique"] += 1
+            if len(EXAMPLES[("order", "gossip")]) < 3:
+                EXAMPLES[("order", "gossip")].append(f"{e} menu {r[0]} check_order {r[1]}: {r[2]} texts")
+        q = ("SELECT COUNT(*) FROM gossip_menu_text g WHERE (g.expansion_mask & ?) <> 0 AND EXISTS (SELECT 1 FROM "
+             "gossip_menu_text d WHERE d.gossip_menu_id = g.gossip_menu_id AND (d.expansion_mask & ?) <> 0 "
+             "AND d.condition_id IS NULL AND d.check_order < g.check_order)")
+        never[e] = c.execute(q, (b, b)).fetchone()[0]
+    say(f"[5b] list orders well defined (loot order numbers unique, one personal + one shared list, gossip text places "
+        f"unique): {sum(bad.values())} violations"
         + ("" if not bad else "  " + ", ".join(f"{k}: {n} e.g. {EXAMPLES[('order', k.split()[0])]}" for k, n in bad.items())))
+    say("    gossip texts never shown (after a text without condition in their list), v/t/w: "
+        + "/".join(str(never[e]) for e in EXPS))
     if bad:
         FAIL.append("list orders")
 
