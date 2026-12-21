@@ -1,4 +1,4 @@
--- cmdb data: spell_proc_item_enchant (enchant_id, expansion_mask, ppm_rate)
+-- cmdb data: spell_proc_item_enchant (spell_id, expansion_mask, ppm_rate)
 INSERT INTO spell_proc_item_enchant VALUES (2673, 4, 1.0);
 INSERT INTO spell_proc_item_enchant VALUES (2674, 4, 1.0);
 INSERT INTO spell_proc_item_enchant VALUES (2675, 4, 1.0);

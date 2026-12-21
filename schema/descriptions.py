@@ -2341,7 +2341,9 @@ cols("spell_proc", {
 })
 tab("spell_proc_item_enchant", "Procs per minute of the weapon enchantments.")
 cols("spell_proc_item_enchant", {
-    "enchant_id": D("Enchantment.", values=DBC.format("SpellItemEnchantment.dbc"), proof="spell_proc_item_enchant.entry"),
+    "spell_id": D("Spell cast by the weapon enchantment when it triggers (SpellItemEnchantment spellid of a combat "
+                  "spell), its first rank; the core looks the rate up by that spell.",
+                  proof="spell_proc_item_enchant.entry; w:Entities/Player.cpp:8819 (GetItemEnchantProcChance(spellInfo->Id))"),
     "ppm_rate": D("Procs per minute.", values=F32, proof="spell_proc_item_enchant.ppmRate"),
 })
 tab("spell_area", "Spells applied automatically (or allowed) in a zone, depending on quests, aura, race and gender. Technical "

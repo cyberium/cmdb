@@ -250,16 +250,17 @@ T('spell_proc', 'version', [
     C('spell_id', I, fk='spell(id)', src='spell_proc_event.entry'),
     C('school_mask', B, src='spell_proc_event.SchoolMask', note='semantic flags'),
     C('spell_family_name', I, src='spell_proc_event.SpellFamilyName'),
-    *[C(f'family_mask_{e}_{k}', B, src=([f'spell_proc_event.SpellFamilyMask{"abc".index(e)}'] if k < 2 else []) + [f'spell_proc_event.SpellFamilyMask{e.upper()}{k}'],
+    # effect e (a, b, c), 32-bit word k; v/t SpellFamilyMask<effect> is 64-bit, w SpellFamilyMask<word letter><effect>
+    *[C(f'family_mask_{e}_{k}', B, src=([f'spell_proc_event.SpellFamilyMask{"abc".index(e)}'] if k < 2 else []) + [f'spell_proc_event.SpellFamilyMask{"ABC"[k]}{"abc".index(e)}'],
         note=('v/t 64-bit mask split in words 0/1' if k < 2 else None)) for e in 'abc' for k in range(3)],
     C('proc_flags', B, src='spell_proc_event.procFlags', note='semantic flags'), C('proc_ex', B, src='spell_proc_event.procEx', note='semantic flags'),
     C('ppm_rate', R, src='spell_proc_event.ppmRate'), C('custom_chance', R, src='spell_proc_event.CustomChance'),
     C('cooldown', I, src='spell_proc_event.Cooldown'),
 ], pk=['spell_id'], src='spell_proc_event (masks unified: effect a/b/c x 32-bit words 0..2)')
 T('spell_proc_item_enchant', 'version', [
-    C('enchant_id', I, src='spell_proc_item_enchant.entry', note='SpellItemEnchantment.dbc'),
+    C('spell_id', I, fk='spell(id)', src='spell_proc_item_enchant.entry', note='spell cast by the enchantment, first rank'),
     C('ppm_rate', R, src='spell_proc_item_enchant.ppmRate'),
-], pk=['enchant_id'], src='spell_proc_item_enchant')
+], pk=['spell_id'], src='spell_proc_item_enchant')
 T('spell_area', 'meta', [
     C('id', I, note='technical key (generator); natural uniqueness: auditor'),
     C('expansion_mask', I, check=MASK_CHECK),

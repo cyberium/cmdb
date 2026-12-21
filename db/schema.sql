@@ -3720,13 +3720,13 @@ CREATE TABLE spell_proc (
     school_mask BIGINT NOT NULL,  -- <- spell_proc_event.SchoolMask | semantic flags
     spell_family_name INTEGER NOT NULL,  -- <- spell_proc_event.SpellFamilyName
     family_mask_a_0 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask0, spell_proc_event.SpellFamilyMaskA0 | v/t 64-bit mask split in words 0/1
-    family_mask_a_1 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask0, spell_proc_event.SpellFamilyMaskA1 | v/t 64-bit mask split in words 0/1
-    family_mask_a_2 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMaskA2
-    family_mask_b_0 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask1, spell_proc_event.SpellFamilyMaskB0 | v/t 64-bit mask split in words 0/1
+    family_mask_a_1 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask0, spell_proc_event.SpellFamilyMaskB0 | v/t 64-bit mask split in words 0/1
+    family_mask_a_2 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMaskC0
+    family_mask_b_0 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask1, spell_proc_event.SpellFamilyMaskA1 | v/t 64-bit mask split in words 0/1
     family_mask_b_1 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask1, spell_proc_event.SpellFamilyMaskB1 | v/t 64-bit mask split in words 0/1
-    family_mask_b_2 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMaskB2
-    family_mask_c_0 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask2, spell_proc_event.SpellFamilyMaskC0 | v/t 64-bit mask split in words 0/1
-    family_mask_c_1 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask2, spell_proc_event.SpellFamilyMaskC1 | v/t 64-bit mask split in words 0/1
+    family_mask_b_2 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMaskC1
+    family_mask_c_0 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask2, spell_proc_event.SpellFamilyMaskA2 | v/t 64-bit mask split in words 0/1
+    family_mask_c_1 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMask2, spell_proc_event.SpellFamilyMaskB2 | v/t 64-bit mask split in words 0/1
     family_mask_c_2 BIGINT NOT NULL,  -- <- spell_proc_event.SpellFamilyMaskC2
     proc_flags BIGINT NOT NULL,  -- <- spell_proc_event.procFlags | semantic flags
     proc_ex BIGINT NOT NULL,  -- <- spell_proc_event.procEx | semantic flags
@@ -3739,10 +3739,11 @@ CREATE TABLE spell_proc (
 
 -- source: spell_proc_item_enchant
 CREATE TABLE spell_proc_item_enchant (
-    enchant_id INTEGER NOT NULL,  -- <- spell_proc_item_enchant.entry | SpellItemEnchantment.dbc
+    spell_id BIGINT NOT NULL,  -- <- spell_proc_item_enchant.entry | spell cast by the enchantment, first rank
     expansion_mask INTEGER NOT NULL CHECK (expansion_mask BETWEEN 1 AND 255),  -- expansion bits (1 vanilla, 2 tbc, 4 wotlk)
     ppm_rate DOUBLE PRECISION NOT NULL,  -- <- spell_proc_item_enchant.ppmRate
-    PRIMARY KEY (enchant_id, expansion_mask)
+    PRIMARY KEY (spell_id, expansion_mask),
+    FOREIGN KEY (spell_id) REFERENCES spell (id)
 );
 
 -- source: spell_area
