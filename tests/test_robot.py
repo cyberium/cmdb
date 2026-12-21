@@ -31,7 +31,11 @@ CASES = [  # (files of the pull request, expected kind, accepted path or None)
     ([("updates/pending/x.txt", "added", "")], "update", None),
     ([("updates/pending/sub/x.sql", "added", "")], "update", None),
     ([("updates/pending/../../tools/x.sql", "added", "")], "update", None),
-    ([("updates/README.md", "modified", "")], "update", None),
+    ([("updates/README.md", "modified", "")], "code", None),                         # the documentation of the folder
+    ([("updates/README.md", "modified", ""), ("tools/db.py", "modified", "")], "code", None),
+    ([("updates/README.md", "modified", ""), (OK, "added", "")], "update", None),       # an update holds its file only
+    ([("updates/pending/README.md", "added", "")], "update", None),                  # only the README of the folder
+    ([("updates/applied/0001_x.sql", "renamed", "updates/README.md")], "update", None),
     ([("db/x.sql", "renamed", "updates/applied/0001_x.sql")], "update", None),         # renamed out of updates/
 ]
 
@@ -138,6 +142,14 @@ def broken_classify_any_pending(files):
     return ("update", files[0][0], []) if files[0][0].startswith("updates/") else ("code", None, [])
 
 
+def broken_classify_readme_is_update(files):
+    """The rule before 2026-12-21: any file under updates/, its README included, made an update pull request."""
+    k, p, r = R.classify(files)
+    if k == "code" and any(f[0].startswith("updates/") or (f[2] or "").startswith("updates/") for f in files):
+        return "update", None, ["refused"]
+    return k, p, r
+
+
 def broken_classify_ignores_others(files):
     k, p, r = R.classify(files[:1])
     return k, p, r
@@ -203,6 +215,7 @@ def run() -> list[str]:
         problems.append(f"closing keywords not neutralized: {m!r}")
     for name, fn, check in [("classify accepts any file under updates/", broken_classify_any_pending, classify_failures),
                             ("classify ignores the other files", broken_classify_ignores_others, classify_failures),
+                            ("classify takes the README of updates/ for an update", broken_classify_readme_is_update, classify_failures),
                             ("classify accepts a modified file", broken_classify_modified_ok, classify_failures),
                             ("message drops lines starting with #", broken_message_strips, message_failures),
                             ("message without closing reference", broken_message_no_close, message_failures),

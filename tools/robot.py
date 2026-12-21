@@ -11,8 +11,8 @@ Its files are listed by the GitHub API; its SQL file is read from its head (`git
 `git show`) and only ever run by tools/updates.py, under its SQLite authorizer, in a job without write access.
 
 review   (workflow robot-review: a pull request opened, updated or edited). An update pull request adds exactly one
-         file, updates/pending/<name>.sql, and nothing else; a pull request that touches nothing under updates/ is not
-         an update (kind "code": no review). The file is checked by tools/updates.py check on the base of main, then
+         file, updates/pending/<name>.sql, and nothing else; a pull request that touches nothing under updates/ (its
+         README, the documentation of the folder, aside) is not an update (kind "code": no review). The file is checked by tools/updates.py check on the base of main, then
          the result is compared by tools/report.py with the latest release and with main. Writes
          <out>/robot.json and <out>/comment.md (read-only job). post-review (write job, never runs that SQL) creates
          or updates the review comment (MARKER_REVIEW) and sets the commit status `cmdb-robot` of the reviewed head
@@ -78,12 +78,21 @@ class RobotError(RuntimeError):
 
 
 # ------------------------------------------------------------------ pure parts (tests/test_robot.py)
+UPDATES_DOC = "updates/README.md"      # the documentation of the folder: changed by code pull requests, not an update
+
+
+def _under_updates(path: str | None) -> bool:
+    return bool(path) and path.startswith("updates/") and path != UPDATES_DOC
+
+
 def classify(files: list[tuple[str, str, str]]) -> tuple[str, str | None, list[str]]:
     """Files of a pull request [(filename, status, previous_filename)] -> (kind, path of the update, reasons).
 
-    kind "code": nothing under updates/ (not an update pull request). kind "update": its path when it is well formed,
-    else the reasons of the refusal (an update pull request adds one file, updates/pending/<name>.sql, nothing else)."""
-    touched = [f for f in files if f[0].startswith("updates/") or (f[2] or "").startswith("updates/")]
+    kind "code": nothing under updates/ but its README (not an update pull request). kind "update": its path when it
+    is well formed, else the reasons of the refusal (an update pull request adds one file, updates/pending/<name>.sql,
+    nothing else). Every other file under updates/ (pending, applied, the archives of the versions) makes an update
+    pull request, so that a misplaced update or a change of the history is refused, never taken for code."""
+    touched = [f for f in files if _under_updates(f[0]) or _under_updates(f[2])]
     if not touched:
         return "code", None, []
     reasons = []
@@ -395,7 +404,7 @@ def review(pr: int, head: str, repo: str, out: Path, comment: bool, team: bool =
         (out / "robot.json").write_text(json.dumps(r, indent=1))
         if comment:
             publish_review(out, repo)
-        print(f"pull request #{pr}: nothing under updates/, not an update: no review")
+        print(f"pull request #{pr}: nothing under updates/ (its README aside), not an update: no review")
         return 0
     try:
         if not reasons:
@@ -485,7 +494,7 @@ def apply_compute(pr: int, command: str, repo: str, out: Path) -> int:
             raise RobotError(f"main already holds the commit that closes {repo}#{pr}: never applied twice")
         kind, path, reasons = classify(pr_files(repo, pr))
         if kind != "update" or reasons:
-            raise RobotError("; ".join(reasons) or "this pull request is not an update (nothing under updates/)")
+            raise RobotError("; ".join(reasons) or "this pull request is not an update (nothing under updates/ but its README)")
         dest = ROOT / path
         if dest.exists():
             raise RobotError(f"`{path}` already exists on main")

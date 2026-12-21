@@ -5,8 +5,8 @@
 # The code of main runs (pull_request_target): the pull request is never checked out and none of its code runs.
 # Job review (read-only token): its SQL file is read from git as data and run only by tools/updates.py, under its
 # SQLite authorizer, in a process without any token. Job comment (write token, never runs that SQL): posts the verdict
-# when the pull request is still at the reviewed commit. A pull request that touches nothing under updates/ is not an
-# update: no review (the workflow `check` applies).
+# when the pull request is still at the reviewed commit. A pull request that touches nothing under updates/ (its
+# README aside) is not an update: no review (the workflow `check` applies).
 name: robot-review
 
 on:
