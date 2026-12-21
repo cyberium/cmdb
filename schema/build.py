@@ -7,7 +7,7 @@ import dialects
 out = []
 out.append("""-- =====================================================================================
 -- cmdb schema -- unified CMaNGOS world DB (Vanilla 1.12.1 / TBC 2.4.3 / WotLK 3.3.5a)
--- Single source of truth of the DDL (docs/format/ describes every table and column).
+-- Single source of truth of the DDL (docs/tables/ describes every table and column).
 -- Dialect: SQLite. Portable subset: INTEGER, BIGINT, DOUBLE PRECISION, TEXT, VARCHAR(n); no auto-increment, no
 -- sign-less or enumerated types; no DEFAULT on TEXT; textual keys are VARCHAR(n); one index per FK.
 -- Every type and expression is spelled the same in SQLite, MariaDB / MySQL and PostgreSQL (lint: tools/portable_sql.py,

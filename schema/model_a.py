@@ -263,6 +263,7 @@ T('gossip_menu_text', 'set', [
     C('gossip_menu_id', I, fk='gossip_menu(id)', src='gossip_menu.entry'),
     C('npc_text_id', I, fk='npc_text(id)', src='gossip_menu.text_id'),
     C('condition_id', I, null=True, fk='conditions(id)', src='gossip_menu.condition_id'),
+    C('check_order', I, check='check_order >= 1', src='gossip_menu.condition_id', note='texts tried from 1 up, the first met is shown'),
 ], pk=['gossip_menu_id', 'npc_text_id', 'expansion_mask'], src='gossip_menu',
   drops=[('gossip_menu.script_id', 'D4 (dbscripts_on_gossip)')])
 

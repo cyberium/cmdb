@@ -1,6 +1,6 @@
 """Descriptions of every table and column of cmdb (D34 (1)): the meaning part of the format specification.
 
-Declarative data, read by tools/spec.py (docs/format/). The schema model (schema/model_*.py) gives types,
+Declarative data, read by tools/spec.py (private, out/format/). The schema model (schema/model_*.py) gives types,
 keys and sources; the flag registry (schema/flags), the meaning statuses (schema/meaning.py), the coverage
 matrix and the generator rules give the rest. This file only says what the model cannot: what a value MEANS.
 
@@ -423,11 +423,16 @@ cols("npc_text_option", {
 
 tab("gossip_menu", "Identity of the gossip menus (target of NPCs, gameobjects and options).")
 col("gossip_menu", "id", "Identifier of the menu.", proof="gossip_menu.entry")
-tab("gossip_menu_text", "Possible texts of a menu: the core shows the first one whose condition is true.")
+tab("gossip_menu_text", "Possible texts of a menu, an ordered list: the core tries them by check_order and shows the "
+    "first whose condition is met or empty.")
 cols("gossip_menu_text", {
     "gossip_menu_id": D("Menu.", proof="gossip_menu.entry"),
     "npc_text_id": D("Menu text shown.", proof="gossip_menu.text_id"),
     "condition_id": D("Display condition of this text.", null=COND_NULL, proof="gossip_menu.condition_id (R-COND)"),
+    "check_order": D("Place of the text in the list of its menu: the texts are tried from 1 up, the first whose "
+                     "condition is met or empty is shown; unique per menu and expansion. The legacy order: the greatest "
+                     "condition_id met, else the last unconditional row loaded (primary key order).", values=">= 1",
+                     proof="gossip_menu.condition_id order (R-GOSSIP-ORDER; Player::GetGossipTextId pinned)"),
 })
 
 tab("gossip_menu_option", "Options (clickable lines) of a gossip menu.")
@@ -2614,6 +2619,9 @@ RULE_REVERSIBILITY: dict[str, tuple[str, str]] = {
                            "the old core (`tools/cls.project`), they give back the same columns and the same stats (D44)"),
     "R-GOSSIP-OR": ("bijective", "rows merged under a synthetic OR condition (>= 9,500,000) that keeps each condition; "
                     "only the `script_id` column (dropped by D4) told them apart"),
+    "R-GOSSIP-ORDER": ("bijective", "order in which the cores choose the text of a menu (greatest legacy `condition_id` "
+                       "met, else the last row without condition in primary key order) ↔ `check_order` (first met "
+                       "wins): the same text is shown for every assignment of the conditions of the menu (D70)"),
     "R-LOC-EMPTY": ("no_effect", "translation row without any text: the cores ignore an empty string at load time "
                     "(`if (!str.empty())`) and `BroadcastText::GetText` falls back to English (D57)"),
     "R-LOC-ORPHAN": ("traced", "translation of an entity, child row or field that exists in no expansion: "

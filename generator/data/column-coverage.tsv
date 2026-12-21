@@ -1047,7 +1047,7 @@ gameobject_zone	AreaId	vtw	table dropped	dev export, 0 rows
 gameobject_zone	Guid	vtw	table dropped	dev export, 0 rows
 gameobject_zone	WmoGroupId	vtw	table dropped	dev export, 0 rows
 gameobject_zone	ZoneId	vtw	table dropped	dev export, 0 rows
-gossip_menu	condition_id	vtw	kept	gossip_menu_text.condition_id
+gossip_menu	condition_id	vtw	kept	gossip_menu_text.check_order, gossip_menu_text.condition_id
 gossip_menu	entry	vtw	kept	gossip_menu.id, gossip_menu_text.gossip_menu_id
 gossip_menu	script_id	vtw	dropped	D4 (dbscripts_on_gossip)
 gossip_menu	text_id	vtw	kept	gossip_menu_text.npc_text_id

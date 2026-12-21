@@ -401,17 +401,25 @@ def update_changes(folder: Path, since: str | None) -> list[dict]:
              "subject": found[n][2] if n in found else None} for n in names]
 
 
-def notes(manifest: dict, stats: dict, listed: list[dict]) -> str:
-    """NOTES.md; listed: the diffs that are files of this release (SQLite ones)."""
+def schema_commits(since: str | None) -> list[tuple[str, str]]:
+    """(commit, subject) of the commits that changed db/schema.sql since `since` (oldest first): why the schema changed."""
+    rng = [f"{since}..HEAD"] if since else ["HEAD"]
+    log = git("log", "--reverse", "--format=%H%x09%s", *rng, "--", "db/schema.sql", check=False)
+    return [tuple(line.split("\t", 1)) for line in log.splitlines() if "\t" in line]
+
+
+def notes(manifest: dict, stats: dict, listed: list[dict], schema_log: list[tuple[str, str]] = ()) -> str:
+    """NOTES.md; listed: the diffs that are files of this release (SQLite ones); schema_log: the commits that changed
+    the schema since the previous state of the channel."""
     lines = [f"# {manifest['title']}", "",
              "Unified world database for CMaNGOS Vanilla (1.12.1), TBC (2.4.3) and WotLK (3.3.5a).", ""]
     ch = manifest["channel"]
     if ch == "nightly":
         an = manifest["anchor"]
-        lines += [f"Nightly: {an['name']} with the {manifest['pending_updates']} update(s) applied since. Take the "
-                  "chain of incremental diffs from the nightly state you have, or the full base of "
-                  f"{an['name']} and the cumulative diff." + (" The schema changed since that anchor: this nightly "
-                                                              "holds its full base." if manifest["files"] else ""), ""]
+        lines += [f"Nightly: {an['name']} with the {manifest['pending_updates']} update(s) applied since. "
+                  + ("The schema changed since that anchor and no diff crosses a schema change: take the full base "
+                     "below." if manifest["files"] else "Take the chain of incremental diffs from the nightly state you "
+                     f"have, or the full base of {an['name']} and the cumulative diff."), ""]
     elif ch == "prerelease":
         lines += ["Prerelease: the state of Sunday, with the updates applied this week. Servers follow the releases by "
                   "default.", ""]
@@ -421,6 +429,9 @@ def notes(manifest: dict, stats: dict, listed: list[dict]) -> str:
                                                                             else "") for c in changes] + [""]
     elif ch == "release" and (manifest["version_major"], manifest["version_minor"]) == (1, 0):
         lines += ["First version: the conversion of classic-db, tbc-db and wotlk-db.", ""]
+    if schema_log:
+        lines += ["## Schema changes", "", "A server core must be built for the new schema before it reads this base.", ""]
+        lines += [f"- {subject} ({sha[:10]})" for sha, subject in schema_log] + [""]
     if manifest["files"]:
         lines += ["## Full base", "", "| File | Size | SHA-256 |", "|---|---:|---|"]
         lines += [f"| `{f['name']}` | {f['size'] / 2**20:.0f} MiB | `{f['sha256']}` |" for f in manifest["files"]]
@@ -563,6 +574,7 @@ def build(args) -> int:
             print("  no release diff: first release")
         since = pa["tag"] if pa else None
         changes = update_changes(ROOT / "updates" / VER.name(ss, rr), since)
+        schema_since = pr["tag"] if pr else None
     elif ch == "prerelease":
         if pa:
             src, a = anchor_state_at(pa, work, "previous-anchor")
@@ -573,6 +585,7 @@ def build(args) -> int:
             if new:
                 carry += carried(manifests.get(pa["tag"]), ANCHOR_KINDS, a, f"manifest of {pa['tag']}")
         changes = update_changes(ROOT / "updates" / VER.name(ss, rr, week), pa["tag"] if pa else None)
+        schema_since = pa["tag"] if pa else None
     else:
         an = p["anchor"]
         src, a = anchor_state_at(an, work, "anchor")
@@ -605,6 +618,7 @@ def build(args) -> int:
         else:
             print("  no incremental diff: no previous nightly state of this series")
         changes = update_changes(ROOT / "updates/applied", an["tag"])
+        schema_since = an["tag"]
     seen, all_diffs = set(), []
     for d in sorted(carry + diffs, key=lambda d: (DIFF_ORDER[d["kind"]], VER.key(
             d["from"]["version_major"], d["from"]["version_minor"], d["from"]["prerelease_week"],
@@ -626,7 +640,9 @@ def build(args) -> int:
     in_release = files + (all_diffs if ch == "nightly" else diffs)
     (out / "SHA256SUMS").write_text("".join(f"{f['sha256']}  {f['name']}\n" for f in in_release))
     (out / "carried.txt").write_text("".join(f"{d['name']}\n" for d in carry) if ch == "nightly" else "")
-    (out / "NOTES.md").write_text(notes(manifest, stats, [d for d in in_release if d.get("dialect") == "sqlite"]))
+    first = ch == "release" and not pr
+    (out / "NOTES.md").write_text(notes(manifest, stats, [d for d in in_release if d.get("dialect") == "sqlite"],
+                                        [] if first else schema_commits(schema_since)))
     if not args.keep_work:
         shutil.rmtree(work)
     print(f"{title}: {out} ({time.time() - t0:.0f} s)")

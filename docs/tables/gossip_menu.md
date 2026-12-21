@@ -15,14 +15,15 @@ Dialogue menus of creatures and game objects: the text at the top of the window 
 
 ## gossip_menu_text
 
-Texts a menu can show at the top of its window. A text without a condition is the default one; a text with a condition replaces it when the condition is met. A menu with no text to show gets a default greeting of the game client.
+Texts a menu can show at the top of its window, as an ordered list: the menu tries its texts by `check_order`, from the smallest, and shows the first one that has no condition or whose condition is met. A text without a condition always matches, so it is the default text at the end of the list, and a text placed after it never shows. A menu with no text to show gets a default greeting of the game client.
 
 | Column | Type | Meaning |
 |---|---|---|
 | `gossip_menu_id` | integer | The menu. |
 | `npc_text_id` | integer | The text: a row of [`npc_text`](npc_text.md). |
 | `expansion_mask` | integer | Expansions of this version. |
-| `condition_id` | integer, optional | Condition to show this text: a row of [`conditions`](../tables/conditions.md). Empty = none: the default text. |
+| `condition_id` | integer, optional | Condition to show this text: a row of [`conditions`](../tables/conditions.md). Empty = none: the text can always show. |
+| `check_order` | integer | Place of the text in the list of its menu: tried from the smallest. Two texts of a menu never share a place in one expansion; the values need not follow each other. |
 
 ## gossip_menu_option
 
