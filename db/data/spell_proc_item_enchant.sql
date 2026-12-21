@@ -1,8 +1,4 @@
 -- cmdb data: spell_proc_item_enchant (spell_id, expansion_mask, ppm_rate)
-INSERT INTO spell_proc_item_enchant VALUES (2673, 4, 1.0);
-INSERT INTO spell_proc_item_enchant VALUES (2674, 4, 1.0);
-INSERT INTO spell_proc_item_enchant VALUES (2675, 4, 1.0);
-INSERT INTO spell_proc_item_enchant VALUES (3273, 4, 3.0);
 INSERT INTO spell_proc_item_enchant VALUES (8034, 7, 9.0);
 INSERT INTO spell_proc_item_enchant VALUES (8680, 4, 8.5714);
 INSERT INTO spell_proc_item_enchant VALUES (13218, 4, 21.4286);
@@ -12,11 +8,13 @@ INSERT INTO spell_proc_item_enchant VALUES (20004, 7, 6.0);
 INSERT INTO spell_proc_item_enchant VALUES (20005, 7, 1.6);
 INSERT INTO spell_proc_item_enchant VALUES (20006, 3, 1.0);
 INSERT INTO spell_proc_item_enchant VALUES (20007, 3, 1.0);
-INSERT INTO spell_proc_item_enchant VALUES (28005, 2, 1.0);
+INSERT INTO spell_proc_item_enchant VALUES (28005, 6, 1.0);
 INSERT INTO spell_proc_item_enchant VALUES (28093, 2, 1.2);
+INSERT INTO spell_proc_item_enchant VALUES (28093, 4, 1.0);
 INSERT INTO spell_proc_item_enchant VALUES (42976, 2, 1.2);
 INSERT INTO spell_proc_item_enchant VALUES (44525, 4, 3.4);
 INSERT INTO spell_proc_item_enchant VALUES (44578, 4, 3.4);
 INSERT INTO spell_proc_item_enchant VALUES (45396, 2, 1.0);
 INSERT INTO spell_proc_item_enchant VALUES (45398, 2, 1.0);
+INSERT INTO spell_proc_item_enchant VALUES (46579, 4, 3.0);
 INSERT INTO spell_proc_item_enchant VALUES (46662, 2, 3.0);
