@@ -267,6 +267,28 @@ READ_NARROW: dict[tuple[str, str], Narrow] = {
                             P("w", "Globals/ObjectMgr.cpp", 4667, "if (current_level >= sWorld.getConfig(CONFIG_UINT32_MAX_PLAYER_LEVEL))"))),
 }
 
+# Source tables that the core of an expansion never reads, though the source database of that expansion has them (D71):
+# their name appears nowhere in the code of that core (comments stripped), but at the mentions pinned in
+# UNREAD_MENTIONS; the cmdb columns they feed have no object there (meta_absent_column). Proven both ways by
+# tools/capability_check.section_unread: a declared table is never named, and a table that the reader of the C++ finds
+# unread is declared here or proven read in READ_DYNAMIC.
+UNREAD_TABLES = {
+    "creature_model_race": "v", "gameobject_template_addon": "v", "item_convert": "v", "item_expire_convert": "v",
+    "locales_areatrigger_teleport": "w", "mail_level_reward": "v", "npc_spellclick_spells": "v", "quest_poi": "v",
+    "quest_poi_points": "v", "skill_discovery_template": "v", "skill_extra_item_template": "v", "spell_facing": "t",
+    "spell_loot_template": "v", "vehicle_accessory": "v",
+}
+UNREAD_MENTIONS = {
+    ("npc_spellclick_spells", "v"): (P("v", "Globals/Conditions.cpp", 44, '"npc_spellclick_spells check",   // Unused. For 3.x and later.'),),
+}
+# Tables read by a query built at run time (string concatenation), which the reader of the C++ does not see.
+READ_DYNAMIC = {
+    ("creature_template_classlevelstats", "t"): (P("t", "Globals/ObjectMgr.cpp", 869, 'queryStr += expData + " FROM creature_template_classlevelstats'),
+                                                 P("t", "Globals/ObjectMgr.cpp", 871, "WorldDatabase.Query(queryStr.c_str())")),
+    ("creature_template_classlevelstats", "w"): (P("w", "Globals/ObjectMgr.cpp", 932, 'queryStr += expData + " FROM creature_template_classlevelstats'),
+                                                 P("w", "Globals/ObjectMgr.cpp", 934, "WorldDatabase.Query(queryStr.c_str())")),
+}
+
 # Target columns fed by the POSITION of the source column (array slot, season, school...) or of the source row in an
 # order (the place of a gossip text in its list, D70: R-GOSSIP-ORDER), not by its value.
 POSITION_TARGETS = {"creature_action_spell.slot", "gossip_menu_text.check_order"}

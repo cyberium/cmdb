@@ -55,6 +55,8 @@ A few tables have no `expansion_mask`: they hold things shared by every expansio
 
 Some columns only exist in the later expansions (for example `creature_template.vehicle_id`, WotLK only). For the other expansions they hold a value, but it means nothing there. The table `meta_absent_column` lists them, and the table pages mark them *TBC, WotLK* or *WotLK*.
 
+Some tables are read by the servers of some expansions only (for example `quest_poi`, WotLK only). For the other expansions, such a table has no row, and `meta_absent_column` lists its columns that hold game data. The table pages say which servers read them.
+
 ## Flags
 
 A *flags* column holds named bits. In cmdb **a bit means the same thing in every expansion**, even where the game used another bit in another version.

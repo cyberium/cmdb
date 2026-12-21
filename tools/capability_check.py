@@ -1105,6 +1105,48 @@ def section_refs(rep: Report, ddl: dict[str, Table], cov: list[dict]) -> None:
                 st["cmdb FK columns to re-allocated tables (value_check: compared by content)"] += 1
 
 
+def section_unread(rep: Report, cov: list[dict], tables_of: dict[str, set[str]]) -> None:
+    """D71: the source tables a core never reads (CAP.UNREAD_TABLES), proven both ways. A declared table is in the
+    source of its expansion and named nowhere in the code of that core (comments stripped, whole word) but at its pinned
+    mentions (CAP.UNREAD_MENTIONS); a source table that feeds cmdb and that the reader of the C++ finds unread is
+    declared, or read by a query built at run time whose lines are pinned (CAP.READ_DYNAMIC)."""
+    S = "reads"
+    st = rep.stats[S]
+    for t, exps in sorted(CAP.UNREAD_TABLES.items()):
+        for e in exps:
+            if t not in tables_of[e]:
+                rep.error(S, "table declared unread is not in the source of the expansion", f"{e} {t}")
+                continue
+            pins = CAP.UNREAD_MENTIONS.get((t, e), ())
+            allowed = {(f"game/{q.path}", q.line) for q in pins}
+            for q in pins:
+                why = check_pin(q)
+                if why:
+                    rep.error(S, "pinned mention of an unread table moved", why)
+            word = re.compile(rf"\b{re.escape(t)}\b")
+            named = [f"{f}:{C._line(text, m.start())}" for f, text in C._nocomment(e).items()
+                     for m in word.finditer(text) if (f, C._line(text, m.start())) not in allowed]
+            if named:
+                rep.error(S, "table declared unread is named by its core", f"{e} {t}: {named[:3]}")
+            else:
+                st["  tables never read by the core of an expansion (declared, never named)"] += 1
+    fed = {r["source_table"] for r in cov if r["status"] in ("kept", "flag")}
+    for e in EXPS:
+        for t in sorted(fed & tables_of[e]):
+            if _table_read(e, t) or e in CAP.UNREAD_TABLES.get(t, ""):
+                continue
+            pins = CAP.READ_DYNAMIC.get((t, e))
+            if not pins:
+                rep.error(S, "source table unread by the core but not declared (schema/capability.UNREAD_TABLES)",
+                          f"{e} {t}")
+                continue
+            bad = [why for q in pins if (why := check_pin(q))]
+            if bad:
+                rep.error(S, "query built at run time no longer pinned", f"{e} {t}: {bad[:2]}")
+            else:
+                st["  read by a query built at run time (pinned)"] += 1
+
+
 # =========================================================================== main
 
 def run(only=SECTIONS, verbose=False, ddl_text: str | None = None, coverage: list[dict] | None = None,
@@ -1114,7 +1156,9 @@ def run(only=SECTIONS, verbose=False, ddl_text: str | None = None, coverage: lis
     cov = coverage if coverage is not None else load_coverage()
     types = source_types() if {"domains", "flags", "full_cls"} & set(only) else {}
     if "reads" in only:
-        section_reads(rep, ddl, cov, source_tables())
+        tables_of = source_tables()
+        section_reads(rep, ddl, cov, tables_of)
+        section_unread(rep, cov, tables_of)
     if "domains" in only:
         section_domains(rep, ddl, cov, types)
     if "flags" in only:

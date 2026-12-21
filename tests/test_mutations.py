@@ -170,6 +170,10 @@ def inject_a(c) -> list[tuple[str, list]]:
     c.execute("UPDATE meta_release SET channel = 'prerelease', pending_updates = 3")
     out.append(("R3 prerelease with updates applied since its anchor",
                 [("audit", "9", "updates applied since its anchor")]))
+    # A1 (D71): a Vanilla row in a table no Vanilla core reads (quest_poi): it would mean nothing there
+    (q,) = one(c, "SELECT quest_id FROM quest_poi WHERE expansion_mask = 4 ORDER BY quest_id DESC LIMIT 1")
+    copy_row(c, "quest_poi", "quest_id = ? AND expansion_mask = 4 ORDER BY poi_id LIMIT 1", (q,), expansion_mask=1)
+    out.append(("A1 row in an expansion where its table has no object", [("audit", "10b", "quest_poi bit 1")]))
     # G1 (D70): two texts of a gossip menu at one place of its list in an expansion: which one shows is no longer defined
     (gm,) = one(c, "SELECT gossip_menu_id FROM gossip_menu_text WHERE expansion_mask = 7 GROUP BY gossip_menu_id "
                    "HAVING count(*) = 2 ORDER BY gossip_menu_id DESC LIMIT 1")
