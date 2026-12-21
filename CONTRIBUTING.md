@@ -15,7 +15,7 @@
    - if you are a member of the team (owner, member or collaborator of the repository), the robot applies a mergeable update by itself; otherwise the maintainer applies it by commenting `/apply <sha>`, naming that reviewed commit (if `main` moved and the update now changes other rows, the robot refuses: `/review` gives a new review). A job without write access
      runs the SQL, rewrites `db/data/` and moves the file to `updates/applied/<NNNN>_<name>.sql`. A job with write
      access, which never runs that SQL, checks the patch, runs the checks again and pushes one commit authored by
-     you. Every Sunday, the applied updates become a prerelease (`updates/CMDB-SS.RR-AASS/`).
+     you. Every Sunday, the changes since the latest anchor become a prerelease (its updates go to `updates/CMDB-SS.RR-AASS/`).
 2. **Format or tools**: the schema, the checks, the release. Read [docs/concepts.md](docs/concepts.md), the
    [tables](docs/README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first, and open an issue to discuss a change of
    direction.

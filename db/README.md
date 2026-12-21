@@ -12,7 +12,7 @@ Each data file starts with `-- cmdb data: <table> (<columns>)`, followed by one 
 row, sorted by primary key. A change to the content shows in git as the changed lines only.
 
 These files change only through updates (`updates/`), applied one at a time (`tools/updates.py apply`). Every Sunday
-the applied updates become a prerelease (`tools/db.py prerelease`); a release is made by hand (`tools/db.py release`).
+the changes since the latest anchor become a prerelease (`tools/db.py prerelease`); a release is made by hand (`tools/db.py release`).
 A change of `schema.sql` raises RR (`tools/db.py schema-revision`): `tools/check.py` refuses a schema that differs from
 the published states of the same revision. It also proves the files are canonical: building them then writing them
 back gives the same bytes.

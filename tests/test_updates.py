@@ -435,7 +435,7 @@ def run_apply_anchors() -> list[str]:
         if UP.next_number(root) != 2 or UP.layout_problems(root):
             probs.append(f"release: next number {UP.next_number(root)}, layout {UP.layout_problems(root)}")
         try:
-            DBT.prerelease(db=db, updates=root, date=day("2026-12-27"))
+            DBT.prerelease(db=db, updates=root, date=day("2026-12-27"), changed=False)
             probs.append("prerelease: made without an update applied since the anchor")
         except ValueError:
             pass
@@ -467,6 +467,16 @@ def run_apply_anchors() -> list[str]:
         if DBT.prerelease(db=db, updates=root, date=day("2027-01-17")) != VER.name(version[0] + 2, 1, 2702) or \
                 UP.next_number(root) != 4 or UP.layout_problems(root):
             probs.append(f"prerelease after a release: {VER.read_series(db / 'VERSION')}, {UP.layout_problems(root)}")
+        # D70: a change of db/ without update file (a schema revision, data changed by hand) makes a prerelease too
+        try:
+            DBT.prerelease(db=db, updates=root, date=day("2027-01-24"), changed=False)
+            probs.append("prerelease: made though db/ did not change since the anchor")
+        except ValueError:
+            pass
+        by_hand = DBT.prerelease(db=db, updates=root, date=day("2027-01-24"), changed=True)
+        if by_hand != VER.name(version[0] + 2, 1, 2703) or (root / by_hand).exists() or \
+                VER.read_series(db / "VERSION") != (version[0] + 2, 1, 2703) or UP.layout_problems(root):
+            probs.append(f"prerelease after a change of db/ without update: {by_hand}, {VER.read_series(db / 'VERSION')}")
         # layout errors
         (root / "stray.sql").write_text("x")
         (root / "applied" / "0001_again.sql").write_text("x")
