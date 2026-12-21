@@ -27,11 +27,12 @@ updates/applied/<NNNN>_<name>.sql). Its state is the nightly CMDB-SS.RR-AASS.NNN
   release          by hand (workflow `release`): SS + 1; RR = 00 when db/schema.sql is the previous release's, 01
                    otherwise (computed); its week opens the series (db/VERSION SS.RR-AASS). --initial: the first release
                    of this naming keeps SS.RR (CMDB-01.00, the published v1.0).
-  prerelease       every Sunday (workflow `prerelease`) when updates were applied since the latest anchor: the week of
-                   the day opens a new series (refused when the series of that week is already open, e.g. by a release).
+  prerelease       every Sunday (workflow `prerelease`) when db/ changed since the latest anchor (updates applied, or
+                   data / schema changed by a commit without update file, D70): the week of the day opens a new series
+                   (refused when the series of that week is already open, e.g. by a release).
   schema-revision  RR + 1, in the commit that changes db/schema.sql (tools/check.py refuses a schema that differs from
                    the published states of the same SS.RR).
-A prerelease with nothing to do (no update since the anchor, the series of the week open already) exits with 3; any
+A prerelease with nothing to do (db/ unchanged since the anchor, the series of the week open already) exits with 3; any
 other refusal (no series yet, updates/ not in order...) with 1.
 """
 from __future__ import annotations
@@ -278,14 +279,36 @@ def release(db: Path = DB, updates: Path = UPDATES, date: datetime.date | None =
     return name
 
 
-def prerelease(db: Path = DB, updates: Path = UPDATES, date: datetime.date | None = None) -> str:
+def changed_since_anchor(root: Path = ROOT) -> bool | None:
+    """db/data or db/schema.sql (working tree) differs from the latest published anchor of HEAD's history; None when no
+    anchor is published (or no git)."""
+    import subprocess
+    import release as REL
+    pub = REL.anchors(root)
+    if not pub:
+        return None
+    r = subprocess.run(["git", "-C", str(root), "diff", "--quiet", pub[-1]["tag"], "--", "db/data", "db/schema.sql"],
+                       capture_output=True, text=True)
+    if r.returncode not in (0, 1):
+        raise ValueError(f"git diff against {pub[-1]['tag']} failed: {r.stderr.strip()}")
+    return r.returncode == 1
+
+
+def prerelease(db: Path = DB, updates: Path = UPDATES, date: datetime.date | None = None,
+               changed: bool | None = None) -> str:
     """The Sunday prerelease (D67): a new series SS.RR-AASS (the week of `date`), updates/applied/ archived into
-    updates/<name>/. Refused when no update was applied since the latest anchor, when no series is open yet, and when
-    the series of that week is open already (a release earlier that week: its updates wait for the next Sunday)."""
+    updates/<name>/. Refused when db/ did not change since the latest anchor (no update applied, and `changed`, the
+    data or schema changed by a commit without update file (D70), false; computed with git when None), when no series
+    is open yet, and when the series of that week is open already (a release earlier that week: its changes wait for
+    the next Sunday)."""
     import updates as UP
     ss, rr, week = VER.read_series(db / "VERSION")
     if not UP.applied(updates):
-        raise Refused(f"no update applied since {VER.name(ss, rr, week)}: no prerelease this week")
+        if changed is None:
+            changed = changed_since_anchor(db.parent)
+        if not changed:
+            raise Refused(f"db/ unchanged since {VER.name(ss, rr, week)} (no update applied, no data or schema "
+                          "changed): no prerelease this week")
     if week is None:
         raise ValueError("no series is open yet: the first release opens one (tools/db.py release --initial)")
     w = VER.week_of(date or _today())

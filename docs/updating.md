@@ -7,7 +7,7 @@ A server downloads the database once, then only the changes (small *diff* files)
 | Kind | Example | Made |
 |---|---|---|
 | Release | `CMDB-03.00` | By hand, when the maintainers decide. |
-| Prerelease | `CMDB-03.00-2652` | Every Sunday, when updates were applied that week. |
+| Prerelease | `CMDB-03.00-2652` | Every Sunday, when the database changed since the previous release or prerelease. |
 | Nightly | `CMDB-03.00-2652.0004` | After each applied update. |
 
 A name reads `CMDB-SS.RR-AASS.NNNN`:

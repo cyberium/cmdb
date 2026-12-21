@@ -1,11 +1,12 @@
-# Every Sunday (or by hand), D67: when updates were applied since the latest anchor (release or prerelease), the
+# Every Sunday (or by hand), D67: when db/ changed since the latest anchor (release or prerelease: updates applied, or
+# data / schema changed by a commit without update file), the
 # prerelease CMDB-SS.RR-AASS (AASS = the ISO week). tools/db.py prerelease opens the series of the week in db/VERSION
 # and archives updates/applied/ into updates/<name>/; after every check the commit "Prerelease <name>" (listing its
 # updates) is pushed, again from main if it moved. Its files are then built from that commit by tools/release.py: the
 # full base in SQLite, MariaDB, MySQL 8 and PostgreSQL (MariaDB and PostgreSQL imported into throw-away servers and
 # compared cell by cell, MySQL compared offline) and the diff from the previous anchor in the 4 formats, proven. It is
 # published as a GitHub prerelease, tagged with its name, never "latest". Full bases of the 4 newest prereleases are
-# kept, every diff stays. Nothing happens when no update was applied, or when the series of the week is open already
+# kept, every diff stays. Nothing happens when db/ did not change, or when the series of the week is open already
 # (a release earlier that week: its updates wait for the next Sunday). The nightly then follows the new anchor.
 name: prerelease
 
@@ -54,8 +55,12 @@ jobs:
             py="import sys; sys.path.insert(0, 'schema'); import version as V; v = V.read_series()"
             name=$(python3 -I -c "$py; print(V.name(*v))")
             git add -A db updates
-            { echo "Prerelease $name"; echo; echo "The updates of this prerelease:"; echo; sed 's/^/- /' "$RUNNER_TEMP/updates.txt"; } \
-              > "$RUNNER_TEMP/message.txt"
+            { echo "Prerelease $name"; echo
+              if [ -s "$RUNNER_TEMP/updates.txt" ]; then
+                echo "The updates of this prerelease:"; echo; sed 's/^/- /' "$RUNNER_TEMP/updates.txt"
+              else
+                echo "No update file: db/ was changed by commits since the previous anchor."
+              fi; } > "$RUNNER_TEMP/message.txt"
             git commit -q --cleanup=verbatim -F "$RUNNER_TEMP/message.txt"
             if git push origin HEAD:main; then
               tag=$(python3 -I -c "$py; print(V.name(*v, form='tag'))")
