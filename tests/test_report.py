@@ -293,6 +293,22 @@ def run() -> list[str]:
         problems = verify(js, exp)
         problems += check_markdown(js, md, exp, copy)
         problems += mutations(copy, exp)
+        # a reference of another schema revision whose key column has another name (spell_proc_item_enchant.spell_id
+        # was enchant_id before CMDB-01.02): the table is not compared, with a `schema` warning, never a crash
+        older, after = Path(tmp) / "older.sqlite", Path(tmp) / "after.sqlite"
+        shutil.copyfile(BASE, older)
+        shutil.copyfile(BASE, after)
+        with sqlite3.connect(older) as c:
+            c.execute("ALTER TABLE spell_proc_item_enchant RENAME COLUMN spell_id TO enchant_id")
+        with sqlite3.connect(after) as c:
+            c.execute("UPDATE spell_proc_item_enchant SET ppm_rate = ppm_rate + 0.5 WHERE rowid = (SELECT min(rowid) FROM spell_proc_item_enchant)")
+        try:
+            js3, _ = report.build(after, [("release", older)], tables={"spell_proc_item_enchant"})
+            ws = [w for w in js3["comparisons"][0]["warnings"] if w["kind"] == "schema" and w.get("table") == "spell_proc_item_enchant"]
+            if not ws:
+                problems.append("a key column renamed in the reference: no `schema` warning")
+        except Exception as ex:                                  # the bug of 2026-12-21 (robot of #10): KeyError
+            problems.append(f"a key column renamed in the reference: the report fails ({type(ex).__name__}: {ex})")
         # a reference compared with itself: nothing
         js2, md2 = report.build(BASE, [("stable", BASE)], tables=TABLES)
         if js2["comparisons"][0]["tables"] or "No change read by any core." not in md2:

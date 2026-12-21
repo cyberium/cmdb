@@ -370,6 +370,12 @@ class Comparison:
             ref = a if t in ta else b
             key = [c for c in ref.primary_key(t) if c != "expansion_mask"] or \
                 [c for c in ref.columns(t) if c != "expansion_mask"]
+            if t in ta and t in tb and any(c not in a.columns(t) or c not in b.columns(t) for c in key):
+                # another schema revision (a key column renamed or added): no row can be paired, so the table is not
+                # compared; never select a missing column (SQLite would read "name" as a string)
+                self.warn("schema", f"`{t}` has another key in the two bases ({', '.join(key)}; another schema "
+                          "revision): not compared", table=t)
+                continue
             ks = ", ".join(q(c) for c in key)
             keys = set()
             for part in [t] + ([t + "_override"] if t + "_override" in (ta | tb) else []):
