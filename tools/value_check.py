@@ -2713,12 +2713,15 @@ def spec_spawn_group_orphans(ck: Checker):
 
 
 def spec_absent_columns(ck: Checker):
-    """D48: meta_absent_column = the cmdb columns that no source column of the expansion feeds, recomputed here from
-    the column lists of the sources (not from the presence column of the coverage matrix)."""
+    """D48, D71: meta_absent_column = the cmdb columns that no source column of the expansion read by its core feeds,
+    recomputed here from the column lists of the sources (not from the presence column of the coverage matrix) and the
+    tables the core never reads (schema/capability.UNREAD_TABLES, proven against the C++ by tools/capability_check)."""
+    from schema import capability as CAP
     feed: dict = defaultdict(int)
     for sc, (_, _, tgt) in ck.cov.items():
         st, scol = sc.split(".", 1)
-        bits = sum(BIT[e] for e in EXPS if ck.has(e, st, scol))
+        unread = CAP.UNREAD_TABLES.get(st, "")
+        bits = sum(BIT[e] for e in EXPS if ck.has(e, st, scol) and e[0] not in unread)
         for t in tgt.split(", "):
             feed[t] |= bits
     want = {(*t.split(".", 1), BIT[e]) for t, b in feed.items() for e in EXPS if not b & BIT[e]}

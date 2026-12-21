@@ -28,6 +28,7 @@ Prints a compact report (examples of each failure); exit code 1 if a hard invari
 """
 from __future__ import annotations
 
+import csv
 import re
 import sqlite3
 import sys
@@ -639,6 +640,36 @@ def release_contract(c, bad) -> None:
             bad["meta_release"].append("content_sha256 differs from the content")
 
 
+def check_table_object(c):
+    """[10b] no row in an expansion where its table has no object (D71): every column of the table fed by a source
+    column (generator/data/column-coverage.tsv) is listed for that expansion in meta_absent_column (the source has no
+    such column, or its core never reads the table). Such a row would mean nothing to the core of that expansion."""
+    fed = defaultdict(set)
+    with (ROOT / "generator/data/column-coverage.tsv").open(encoding="utf-8", newline="") as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            if r["status"] in ("kept", "flag"):
+                for tg in r["target_or_reason"].split(", "):
+                    t, _, col = tg.partition(".")
+                    fed[t].add(col)
+    absent = defaultdict(set)
+    for t, col, b in c.execute("SELECT table_name, column_name, expansion_bit FROM meta_absent_column"):
+        absent[(t, b)].add(col)
+    bad, empty = Counter(), 0
+    for t in sorted(set(fed) & set(tables(c))):
+        if "expansion_mask" not in cols(c, t):
+            continue
+        for (b,) in c.execute("SELECT expansion_bit FROM meta_expansion ORDER BY expansion_bit"):
+            if fed[t] <= absent[(t, b)]:
+                empty += 1
+                for (n,) in c.execute(f'SELECT COUNT(*) FROM "{t}" WHERE (expansion_mask & ?) <> 0', (b,)):
+                    if n:
+                        bad[(t, b)] = n
+    say(f"[10b] rows in an expansion where their table has no object: {sum(bad.values())} ({empty} tables x expansions "
+        "without object)" + ("" if not bad else "  " + ", ".join(f"{t} bit {b}: {n}" for (t, b), n in bad.items())))
+    if bad:
+        FAIL.append("rows where their table has no object")
+
+
 def check_mask_bits(c):
     """[10] every expansion_mask / expansion_bit value made of bits of meta_expansion (D24: the auditor rejects
     unknown bits); [11] every override bit set belongs to a column of meta_override_column."""
@@ -1085,6 +1116,7 @@ def main():
         check_coverage(c)
     check_contracts(c)
     check_mask_bits(c)
+    check_table_object(c)
     lin = lineages(c)
     check_canonical(c, lin)
     check_spawn_groups(c, ex)

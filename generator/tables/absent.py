@@ -1,16 +1,19 @@
 """meta_absent_column (D24, D48): the cmdb columns "without object" for an expansion, machine-readable.
 
-A column is without object for expansion e when no source column of e feeds it: every source column that the
-coverage matrix (generator/data/column-coverage.tsv, kept up to date with the DDL and the sources by
+A column is without object for expansion e when no source column that the core of e reads feeds it: every source
+column that the coverage matrix (generator/data/column-coverage.tsv, kept up to date with the DDL and the sources by
 tools/coverage.py, a step of tools/check.py) maps to it, as kept (`kept`) or as a flag (`flag`), is absent from the
-source of e. Columns fed by no source column (keys made by cmdb, masks, ids) are not listed. The core of e has
-nothing to read there; such a column is never overridden for e (D24, value_check.spec_override_scope).
+source of e, or belongs to a table that the core of e never reads (schema/capability.UNREAD_TABLES, D71). Columns
+fed by no source column (keys made by cmdb, masks, ids) are not listed. The core of e has nothing to read there; such
+a column is never overridden for e (D24, value_check.spec_override_scope).
 """
 from __future__ import annotations
 
 import csv
 from collections import defaultdict
 from pathlib import Path
+
+from schema import capability as CAP
 
 from ..reader import BIT, EXPS
 
@@ -23,7 +26,8 @@ def build(ctx) -> None:
         for r in csv.DictReader(fh, delimiter="\t"):
             if r["status"] not in ("kept", "flag"):
                 continue
-            bits = sum(BIT[e] for e, ch in zip(EXPS, r["presence_vtw"]) if ch == e)
+            unread = CAP.UNREAD_TABLES.get(r["source_table"], "")
+            bits = sum(BIT[e] for e, ch in zip(EXPS, r["presence_vtw"]) if ch == e[0] and e[0] not in unread)
             for target in r["target_or_reason"].split(", "):
                 presence[target] |= bits
     rows = []

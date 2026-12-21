@@ -299,6 +299,40 @@ CASES += [case_archived_read_without_capability, case_override_column_missing, c
           case_emulation_pin_changed, case_override_accepted]
 
 
+def case_unread_table_named():
+    """D71: a table declared never read, though its core reads it (creature_template is read by every core)."""
+    CAP.UNREAD_TABLES["creature_template"] = "v"
+    try:
+        rep = K.run(("reads",))
+    finally:
+        del CAP.UNREAD_TABLES["creature_template"]
+    return caught(rep, "reads", "table declared unread is named by its core", "v creature_template")
+
+
+def case_unread_table_undeclared():
+    """D71: a table its core never reads, no longer declared: its columns would be taken as meaningful there."""
+    saved = CAP.UNREAD_TABLES.pop("quest_poi")
+    try:
+        rep = K.run(("reads",))
+    finally:
+        CAP.UNREAD_TABLES["quest_poi"] = saved
+    return caught(rep, "reads", "source table unread by the core but not declared", "v quest_poi")
+
+
+def case_dynamic_read_unpinned():
+    """D71: a table read by a query built at run time, its pin gone: it would be taken as unread."""
+    key = ("creature_template_classlevelstats", "t")
+    saved = CAP.READ_DYNAMIC.pop(key)
+    try:
+        rep = K.run(("reads",))
+    finally:
+        CAP.READ_DYNAMIC[key] = saved
+    return caught(rep, "reads", "source table unread by the core but not declared", "t creature_template_classlevelstats")
+
+
+CASES += [case_unread_table_named, case_unread_table_undeclared, case_dynamic_read_unpinned]
+
+
 def run() -> list[tuple[str, bool]]:
     base = K.run()
     clean = sum(len(v) for v in base.errors.values()) == 0
