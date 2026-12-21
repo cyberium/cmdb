@@ -703,8 +703,8 @@ tab("creature_immunity", "Immunity sets of a creature: the creature activates a 
 cols("creature_immunity", {
     "creature_id": D("Creature.", proof="w:Globals/ObjectMgr.cpp:1206"),
     "set_id": D("Number of the immunity set (chosen by the creature or a script).", proof="w:Entities/Creature.cpp:2711-2731"),
-    "immunity_type": D("Kind of immunity.", values="`enum SpellImmunity` (< MAX_SPELL_IMMUNITY): effect, aura state, "
-                       "school, damage, dispel, mechanic, spell id", proof="w:Globals/ObjectMgr.cpp:1221"),
+    "immunity_type": D("Kind of immunity.", values="`enum SpellImmunity` (< MAX_SPELL_IMMUNITY): 0 effect, 1 aura type, "
+                       "2 school (every spell), 3 damage of a school, 4 dispel type, 5 mechanic", proof="w:Globals/ObjectMgr.cpp:1221"),
     "immunity_value": D("Immune value, depending on `immunity_type` (effect id, aura id, school mask, mechanic, spell id…).",
                         proof="w:Globals/ObjectMgr.cpp:1226"),
 })
@@ -1144,7 +1144,8 @@ cols("spawn_group_version", {
     "respawn_override_max_sec": D("Maximum respawn delay of the group.", unit="s", null="equal to the minimum",
                                   proof="w:Maps/SpawnGroup.cpp:81"),
 })
-tab("spawn_group_entry", "Templates drawn at random for the members of a spawn group.")
+tab("spawn_group_entry", "Templates drawn at random for the members of a spawn group that have no template of their own "
+    "(no entry on the spawn, no creature_spawn_entry / gameobject_spawn_entry list).")
 cols("spawn_group_entry", {
     "spawn_group_id": D("Group.", proof="spawn_group_entry.Id"),
     "entry": D("Creature or gameobject template depending on `group_type` (checked by the auditor, no FK).",
@@ -1172,7 +1173,8 @@ cols("spawn_group_formation", {
                            "implemented), 0x02 stay compact", proof=SGD + ":151-153"),
     "comment": D("Free comment.", null="none", proof="spawn_group_formation.Comment"),
 })
-tab("spawn_group_link", "Linked groups: a group respawns only with its linked groups.")
+tab("spawn_group_link", "Linked groups: when a group with the flag aggro_together enters combat, its linked groups with "
+    "the same flag enter combat too.")
 cols("spawn_group_link", {
     "spawn_group_id": D("Group.", proof="spawn_group_linked_group.Id"),
     "linked_spawn_group_id": D("Linked group.", proof="spawn_group_linked_group.LinkedId"),
@@ -1400,7 +1402,8 @@ cols("quest_template", {
     "zone_or_sort": D("Category of the quest in the quest log: zone (> 0) or theme (< 0, e.g. class, profession, holiday).",
                       values="> 0: " + DBC.format("AreaTable.dbc") + "; < 0: −id in `QuestSort.dbc`", proof=QD + " (sQuestSortStore)"),
     "min_level": D("Minimum level to take the quest.", proof=QD),
-    "max_level": D("Maximum level to take the quest; 0 = none.", proof=QD),
+    "max_level": D("Highest level to take the quest; 0 is a real limit (the core refuses any higher level), the data "
+                   "say 255 for no limit.", proof=QD),
     "quest_level": D("Level of the quest (color, experience); -1 = level of the player (2.4.3 / 3.3.5a).", proof=QD),
     "quest_type": D("Displayed type (elite, group, PvP, raid, dungeon, holiday…).", values="`enum QuestTypes`: 0 normal, 1 elite, "
                     "21 life, 41 PvP, 62 raid, 81 dungeon, 82 world event, 83 legendary, 84 escort, 85 heroic, …",
@@ -1514,7 +1517,8 @@ cols("quest_reward_reputation", {
     "value": D("Reputation given, in hundredths of a point (3.3.5a unit, a single unit: D36). The 1.12 / 2.4.3 core divides "
                "by 100 (inverse of R-REP-X100).", unit="hundredths of a reputation point",
                proof="w:Entities/Player.cpp:7491-7493 (RewRepValue / 100); D36, R-REP-X100"),
-    "max_value": D("Reputation beyond which the reward no longer applies (2.4.3 / 3.3.5a); 0 = no cap.",
+    "max_value": D("Reputation the quest gives no gain beyond (2.4.3 / 3.3.5a): the gain stops at this value; 0 is a "
+                   "real cap (neutral, e.g. quest 10870), 42999 (the top of Exalted) sets none.",
                    unit="reputation points", proof="w:Entities/Player.cpp:7493 (RewMaxRepValue)"),
 })
 tab("quest_emote", "Emotes played by the quest giver at the different steps of the quest dialogue.")
@@ -1802,7 +1806,8 @@ cols("battleground_template_version", {
     "horde_start_loc_id": D("Starting point of the Horde.", null="none", proof="battleground_template.HordeStartLoc; R-NULL0"),
     "start_max_dist": D("Maximum distance from the starting point during the preparation.", unit="yards", values=F32,
                         proof="w:BattleGround/BattleGroundMgr.cpp:560"),
-    "player_skin_loot_id": D("Loot reference when a dead player is skinned (insignias, Alterac).", null="none",
+    "player_skin_loot_id": D("Loot reference of the body of a dead enemy player when it is looted (insignias, Alterac); "
+                             "not skinning.", null="none",
                              proof="w:BattleGround/BattleGroundMgr.cpp:562; R-NULL0"),
 })
 tab("battlemaster", "Battlemasters: creature → offered battleground.")
@@ -2230,8 +2235,8 @@ cols("spell", {
     "spell_visual_1": D("Main visual effect.", values=DBC.format("SpellVisual.dbc"), proof=SE + ":1875 (SpellVisual[0])"),
     "spell_visual_2": D("Secondary visual effect (3.3.5a).", values=DBC.format("SpellVisual.dbc"), proof=SE + ":1875 (SpellVisual[1])"),
     "spell_icon_id": D("Icon.", values=DBC.format("SpellIcon.dbc"), proof=SE + " (SpellIconID)"),
-    "spell_priority": D("Priority of the spell (field of the client DBC).", proof=SE + " (SpellPriority)",
-                        unknown="no reference in the 3 cores (`tools/cmdb.py refs SpellPriority`): effect not established"),
+    "spell_priority": D("Order of the modifiers: when several auras modify the same spell, the higher value is applied "
+                        "first (field of the client DBC).", proof=SE + " (SpellPriority); v:Spells/SpellAuras.cpp:920, t:1101, w:1225 (Aura::HandleAddModifier)"),
     "name": D("Name of the spell: " + TEXT_EN + ".", proof=SE + " (SpellName)"),
     "rank_text": D("Text of the rank (\"Rank 3\"): " + TEXT_EN + ".", null="no rank shown", proof=SE + " (Rank); R-EMPTY"),
     "start_recovery_category": D("Category of the global cooldown.", values="id in `SpellCategory.dbc` (133 = GCD)",
