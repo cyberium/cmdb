@@ -224,10 +224,33 @@ def schema_changes(root: Path = ROOT) -> list[dict]:
     return [{"name": VER.name(*p), "version_major": p[0], "version_minor": p[1]} for p in out]
 
 
+FORMAT_DATA = "db/data/meta_*"       # the tables that describe the format: no update may change them (tools/updates.py)
+
+
+def format_data_at(ref: str | None, root: Path = ROOT) -> dict[str, bytes]:
+    """{file name: bytes} of the tables of the format (db/data/meta_*.sql) at a git ref, or in the working tree (None)."""
+    if ref is None:
+        return {f.name: f.read_bytes() for f in sorted((root / "db/data").glob("meta_*.sql"))}
+    names = [n for n in git("ls-tree", "--name-only", f"{ref}:db/data", root=root, check=False).split()
+             if n.startswith("meta_") and n.endswith(".sql")]
+    out = {}
+    for n in names:
+        r = subprocess.run(["git", "-C", str(root), "show", f"{ref}:db/data/{n}"], capture_output=True)
+        if r.returncode:
+            raise SystemExit(f"git show {ref}:db/data/{n} FAILED: {r.stderr.decode()[-300:]}")
+        out[n] = r.stdout
+    return out
+
+
+def format_data_differs(ref: str, root: Path = ROOT) -> bool:
+    """The tables of the format of the working tree differ from those of a git ref (a file added or removed too)."""
+    return format_data_at(ref, root) != format_data_at(None, root)
+
+
 def revision_problems(root: Path = ROOT) -> list[str]:
-    """D67 point 3: db/schema.sql equals the schema of every published state of the same SS.RR (the latest anchor, and
-    the nightly states published after it: the commits that applied an update or changed db/schema.sql); SS.RR never
-    goes back. A different schema needs a raised RR."""
+    """D67 point 3, D73: db/schema.sql and the tables of the format (db/data/meta_*.sql) equal those of every published
+    state of the same SS.RR (the latest anchor, and the nightly states published after it: the commits that applied an
+    update or changed db/); SS.RR never goes back. A change of either needs a raised RR."""
     if shallow(root):
         return ["the git history is shallow: the schema revision rule needs every commit and tag (fetch-depth: 0)"]
     ss, rr, week = VER.read_series(root / "db/VERSION")
@@ -236,17 +259,26 @@ def revision_problems(root: Path = ROOT) -> list[str]:
     if not pub:
         return []
     last = pub[-1]
-    hint = "a schema change raises RR: python3 -I tools/db.py schema-revision"
+    hint = "a change of the format (schema, tables meta_*) raises RR: python3 -I tools/db.py schema-revision"
     if (ss, rr) < (last["ss"], last["rr"]):
         return [f"db/VERSION {VER.text(ss, rr, week)} is older than the published {last['tag']}"]
-    if (ss, rr) == (last["ss"], last["rr"]) and schema_at(last["tag"], root) != schema:
-        return [f"db/schema.sql differs from the published {last['tag']} of the same revision {VER.text(ss, rr)}: "
-                f"{hint}"]
-    for c in git("log", "--format=%H", f"{last['tag']}..HEAD", "--", "db/schema.sql", "updates/applied", root=root,
-                 check=False).split():
-        if version_at(c, root)[:2] == (ss, rr) and schema_at(c, root) != schema:
+    if (ss, rr) == (last["ss"], last["rr"]):
+        if schema_at(last["tag"], root) != schema:
+            return [f"db/schema.sql differs from the published {last['tag']} of the same revision {VER.text(ss, rr)}: "
+                    f"{hint}"]
+        if format_data_differs(last["tag"], root):
+            return [f"the tables of the format ({FORMAT_DATA}) differ from the published {last['tag']} of the same "
+                    f"revision {VER.text(ss, rr)}: {hint}"]
+    for c in git("log", "--format=%H", f"{last['tag']}..HEAD", "--", "db/schema.sql", "updates/applied", "db/data",
+                 root=root, check=False).split():
+        if version_at(c, root)[:2] != (ss, rr):
+            continue
+        if schema_at(c, root) != schema:
             return [f"db/schema.sql differs from the nightly state published at commit {c[:10]} with the same revision "
                     f"{VER.text(ss, rr)}: {hint}"]
+        if format_data_differs(c, root):
+            return [f"the tables of the format ({FORMAT_DATA}) differ from the nightly state published at commit "
+                    f"{c[:10]} with the same revision {VER.text(ss, rr)}: {hint}"]
     return []
 
 
@@ -684,7 +716,7 @@ def main(argv=None) -> int:
         problems = revision_problems()
         ss, rr, week = VER.read_series()
         print("\n".join(problems) if problems else
-              f"schema revision OK: db/VERSION {VER.text(ss, rr, week)}, db/schema.sql as every published state of "
+              f"schema revision OK: db/VERSION {VER.text(ss, rr, week)}, db/schema.sql and the tables meta_* as every published state of "
               f"{VER.name(ss, rr)}" + ("" if anchors() else " (no published anchor yet)"))
         return 1 if problems else 0
     if not args.channel:
