@@ -95,6 +95,12 @@ The files of the game client are not in this repository, so the robot cannot tel
 python3 -I tools/client_check.py                                     # the whole database instead of one update
 ```
 
+The cache files of a game client (`WDB/*.wdb`) are another source: they keep what the official servers answered about items, creatures, game objects, quests and pages. Put them, or a link to their folder, at `client/caches`, and `tools/client_cache.py` lists every value that differs from the database, with the builds of the game where it was seen. A difference is something to understand, not a correction to apply.
+
+```sh
+python3 -I tools/client_cache.py                                     # summary, and out/client-cache/<expansion>.tsv
+```
+
 ## Life of an update
 
 | Step | What happens |
