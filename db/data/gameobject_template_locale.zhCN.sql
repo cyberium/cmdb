@@ -13881,15 +13881,15 @@ INSERT INTO gameobject_template_locale VALUES (187077, 'zhCN', 4, '篝火', NULL
 INSERT INTO gameobject_template_locale VALUES (187078, 'zhCN', 2, '防御水晶', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187078, 'zhCN', 4, '水晶结界', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187080, 'zhCN', 6, 'Sunwell Crystal Ward Aura', NULL, NULL);
-INSERT INTO gameobject_template_locale VALUES (187081, 'zhCN', 6, '烹锅', NULL, NULL);
+INSERT INTO gameobject_template_locale VALUES (187081, 'zhCN', 4, '烹锅', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187082, 'zhCN', 4, '篝火', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187084, 'zhCN', 2, '很大的火堆', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187084, 'zhCN', 5, '大火', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187085, 'zhCN', 4, '篝火', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187105, 'zhCN', 4, '火盆', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187106, 'zhCN', 4, '火盆', NULL, NULL);
-INSERT INTO gameobject_template_locale VALUES (187107, 'zhCN', 6, '火盆', NULL, NULL);
-INSERT INTO gameobject_template_locale VALUES (187108, 'zhCN', 6, '火盆', NULL, NULL);
+INSERT INTO gameobject_template_locale VALUES (187107, 'zhCN', 4, '火盆', NULL, NULL);
+INSERT INTO gameobject_template_locale VALUES (187108, 'zhCN', 4, '火盆', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187111, 'zhCN', 4, '铁砧', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187112, 'zhCN', 6, '熔炉', NULL, NULL);
 INSERT INTO gameobject_template_locale VALUES (187113, 'zhCN', 6, '邮箱', NULL, NULL);

@@ -13458,14 +13458,14 @@ INSERT INTO gameobject_template VALUES (187076, 6, 8, 6411, 'Bonfire', NULL, NUL
 INSERT INTO gameobject_template VALUES (187077, 4, 8, 6411, 'Bonfire', NULL, NULL, NULL, 0, 0, 0, 2.09, 0, 0, NULL, NULL, 2066, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187078, 6, 8, 7585, 'Crystal Ward', NULL, NULL, NULL, 0, 0, 0, 1.0, 0, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187080, 6, 5, 1311, 'Sunwell Crystal Ward Aura', NULL, NULL, NULL, 0, 0, 0, 2.25, 0, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL);
-INSERT INTO gameobject_template VALUES (187081, 6, 8, 7586, 'Cookpot', NULL, NULL, NULL, 0, 0, 0, 1.0, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
+INSERT INTO gameobject_template VALUES (187081, 4, 8, 7586, 'Cookpot', NULL, NULL, NULL, 0, 0, 0, 1.0, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187082, 4, 8, 680, 'Bonfire', NULL, NULL, NULL, 0, 0, 0, 0.51, 0, 0, NULL, NULL, 2066, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187084, 7, 5, 4452, 'Large Fire', NULL, NULL, NULL, 114, 0, 0, 1.0, 0, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187085, 4, 8, 5611, 'Campfire', NULL, NULL, NULL, 0, 0, 0, 1.0, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187105, 4, 8, 7590, 'Brazier', NULL, NULL, NULL, 0, 0, 0, 0.33, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187106, 4, 8, 7590, 'Brazier', NULL, NULL, NULL, 0, 0, 0, 0.530001, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
-INSERT INTO gameobject_template VALUES (187107, 6, 8, 7590, 'Brazier', NULL, NULL, NULL, 0, 0, 0, 0.3, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
-INSERT INTO gameobject_template VALUES (187108, 6, 8, 7590, 'Brazier', NULL, NULL, NULL, 0, 0, 0, 0.510001, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
+INSERT INTO gameobject_template VALUES (187107, 4, 8, 7590, 'Brazier', NULL, NULL, NULL, 0, 0, 0, 0.3, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
+INSERT INTO gameobject_template VALUES (187108, 4, 8, 7590, 'Brazier', NULL, NULL, NULL, 0, 0, 0, 0.510001, 0, 0, NULL, NULL, 2061, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187111, 6, 8, 6890, 'Hauthaa''s Anvil', NULL, NULL, NULL, 0, 0, 0, 1.0, 0, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187112, 6, 8, 7242, 'Forge', NULL, NULL, NULL, 0, 0, 0, 1.0, 0, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL);
 INSERT INTO gameobject_template VALUES (187113, 6, 19, 6870, 'Mailbox', NULL, NULL, NULL, 0, 0, 0, 1.0, 0, 0, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL);
