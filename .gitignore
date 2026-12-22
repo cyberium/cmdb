@@ -18,4 +18,7 @@ __pycache__/
 CLAUDE.md
 .claude/
 *.local.json
+
+# Files of the game client, for the local checks (tools/client_check.py, tools/client_cache.py)
+/client/
 notes/
