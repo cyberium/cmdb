@@ -191,6 +191,20 @@ def check_revision_rule(tmp: Path) -> list[str]:
     expect(p, any("older than the published" in x for x in rp()), f"a version that goes back: {rp()}")
     r.edit(version="01.02-2652")
     expect(p, rp() == [], f"the published prerelease itself: {rp()}")
+    # D73: the tables of the format (db/data/meta_*), which no update may change, raise RR like the schema
+    (r.path / "db/data").mkdir(exist_ok=True)
+    meta = r.path / "db/data/meta_absent_column.sql"
+    meta.write_text("m1")
+    expect(p, any("tables of the format" in x and "CMDB-01.02-2652" in x for x in rp()),
+           f"a change of a meta table without RR: {rp()}")
+    r.edit(version="01.03-2652")
+    expect(p, rp() == [], f"meta table changed, RR raised: {rp()}")
+    r.state("01.03-2652", message="meta m1 (a nightly is published)")
+    meta.write_text("m2")
+    expect(p, any("tables of the format" in x and "nightly state published" in x for x in rp()),
+           f"a second meta change under the same RR: {rp()}")
+    r.edit(version="01.04-2652")
+    expect(p, rp() == [], f"RR raised again: {rp()}")
     shallow = tmp / "shallow"
     subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{r.path}", str(shallow)], check=True,
                    capture_output=True)

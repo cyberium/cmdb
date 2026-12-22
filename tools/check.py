@@ -73,7 +73,7 @@ def steps(args, tmp: Path) -> tuple[list[Step], list[Step], list[Step]]:
              PY + ["tests/test_doc_check.py"], proof=True),
         Step("updates/ layout: pending, applied in order, archived anchors (D66, D67)",
              PY + ["tools/updates.py", "list"]),
-        Step("schema revision: db/schema.sql as every published state of its SS.RR, else RR raised (D67)",
+        Step("schema revision: db/schema.sql and the tables meta_* as every published state of its SS.RR, else RR raised (D67, D73)",
              PY + ["tools/release.py", "--check-revision"]),
         Step("versions: names, order, weeks, installer rule, schema revision rule, channel plans; wrong cases refused "
              "(D67)", PY + ["tests/test_versions.py"], proof=True),

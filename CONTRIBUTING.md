@@ -29,8 +29,9 @@
     dialects. Never edit those files by hand.
   - Document every new table and column in its page of `docs/tables/` (the writing guide is the page
     [creature_template](docs/tables/creature_template.md)): `tools/check.py` refuses a column without a line there.
-  - A change of `db/schema.sql` raises the schema revision RR in the same commit (`tools/db.py schema-revision`):
-    `tools/check.py` refuses a schema that differs from the published states of the same `SS.RR`.
+  - A change of `db/schema.sql`, or of a table that describes the format (`db/data/meta_*.sql`), raises the schema
+    revision RR in the same commit (`tools/db.py schema-revision`): `tools/check.py` refuses a schema or a `meta_*` table
+    that differs from the published states of the same `SS.RR`.
 - **Portable SQL**: the types are `INTEGER`, `BIGINT`, `DOUBLE PRECISION`, `TEXT` and `VARCHAR(n)`. No reserved word
   (MySQL 8, MariaDB, PostgreSQL), `snake_case`, and an index for every foreign key.
 - Python 3.13 and the standard library only. Code, comments and docs are in English. A check never imports the code

@@ -13,7 +13,7 @@ A server downloads the database once, then only the changes (small *diff* files)
 A name reads `CMDB-SS.RR-AASS.NNNN`:
 
 - **SS**: the release.
-- **RR**: the schema revision. 00 at a release, then + 1 each time the tables or columns change.
+- **RR**: the schema revision. 00 at a release, then + 1 each time the tables or columns change, or the tables that describe the format (`meta_*`).
 - **AASS**: the year and the week of the prerelease (2652 = week 52 of 2026; after 2653 comes 2701).
 - **NNNN**: the updates applied since that prerelease.
 
