@@ -92,7 +92,7 @@ def run(seed: int = 1764) -> list[str]:
             if sql:
                 f = tmp / f"test_{table}.sql"
                 f.write_text("\n".join(sql) + "\n", encoding="utf-8")
-                res = UP.check(f, before, out_base=work, audit=False, verbose=False)
+                res = UP.check(f, before, out_base=work, audit=False, verbose=False, rules=False)   # invented values: the storage is tested
                 if not res["accepted"]:
                     problems.append(f"{table}: the statements are refused: {res['reasons']}")
                     continue

@@ -74,7 +74,7 @@ def _report(n_cols: int) -> dict:
 def compose_failures(fn) -> list[str]:
     bad = []
     chk = {"checks": {"proof": "OK"}, "statements": [{"op": "update", "table": "t", "rows": 3}],
-           "normalized": {"t": {"update": 3}}, "warnings": []}
+           "normalized": {"t": {"update": 3}}, "warnings": [], "notes": ["t [vanilla] entry 1: chance = 140"]}
     ok = fn({"head": "a" * 40, "path": OK, "accepted": True, "reasons": []}, chk, _report(1),
             {"stable": "CMDB-01.00", "nightly": "CMDB-01.00-2651.0001"})
     if not ok.startswith(R.MARKER_REVIEW) or "Mergeable" not in ok.split("\n")[1]:
@@ -83,6 +83,8 @@ def compose_failures(fn) -> list[str]:
         bad.append("the table of changes or its examples")
     if "Large change (5 rows of `t` in Vanilla)" not in ok:
         bad.append("the warning for the reviewer in plain words")
+    if "- Unusual value: t [vanilla] entry 1: chance = 140." not in ok:
+        bad.append("an unusual value (tools/content_rules.py) not shown to the reviewer")
     if ".sqlite" in ok:
         bad.append("an internal file name in the comment")
     big = fn({"head": "a" * 40, "path": OK, "accepted": True, "reasons": []}, chk, _report(20_000), {})
@@ -176,6 +178,10 @@ def broken_compose_no_cut(r, c, m, refs, team=False):
         R.MAX_ROWS = saved
 
 
+def broken_compose_no_notes(r, c, m, refs, team=False):
+    return R.compose(r, {**c, "notes": []} if c else c, m, refs, team)
+
+
 def broken_compose_always_ok(r, c, m, refs, team=False):
     return R.compose({**r, "accepted": True}, c, m, refs, team)
 
@@ -220,6 +226,7 @@ def run() -> list[str]:
                             ("message drops lines starting with #", broken_message_strips, message_failures),
                             ("message without closing reference", broken_message_no_close, message_failures),
                             ("comment not shortened", broken_compose_no_cut, compose_failures),
+                            ("comment without the unusual values", broken_compose_no_notes, compose_failures),
                             ("comment always mergeable", broken_compose_always_ok, compose_failures),
                             ("command accepts any text after /apply", lambda b: (b or "").split()[1] if len((b or "").split()) > 1 and b.strip().startswith("/apply") else None, command_failures),
                             ("paths: only the applied file is checked", lambda ps, a, p: [] if ("A", a) in ps else ["x"], paths_failures)]:

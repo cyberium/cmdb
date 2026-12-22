@@ -90,6 +90,8 @@ def steps(args, tmp: Path) -> tuple[list[Step], list[Step], list[Step]]:
           for p in sorted((ROOT / "updates/pending").glob("*.sql"))],
         Step("updates: normalized as each core reads, views, refusals, apply and anchors; broken normalizations caught "
              "by the independent proof (D66)", PY + ["tests/test_updates.py"], proof=True),
+        Step("content rules: impossible values refused, unusual ones shown; each missed with the rules cut; client check "
+             "(tools/content_rules.py, tools/client_check.py)", PY + ["tests/test_content_rules.py"], proof=True),
         Step("db/ files and release files: injected errors caught (D64)", PY + ["tests/test_release.py"],
              proof=True),
         Step("server diffs: origin + diff = target in 4 dialects, FK order, cycles; altered diffs caught (D66)",

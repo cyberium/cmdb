@@ -375,7 +375,7 @@ cols("broadcast_text_version", {
                              values=DBC.format("PlayerCondition.db2 (retail)"), proof="meaning.py (dbc broadcast_text.ConditionID)",
                              unknown="none of the 3 cores reads the column (copy of the retail client): its effect on 1.12 / "
                                      "2.4.3 / 3.3.5a is not established"),
-    "emotes_id": D("Associated text emote (EmotesText) of the retail client.", values=DBC.format("EmotesText.dbc"),
+    "emotes_id": D("Associated emote (Emotes) of the retail client.", values=DBC.format("Emotes.dbc"),
                    proof="meaning.py (dbc broadcast_text.EmotesID)",
                    unknown="not read by the 3 cores (copy of the retail client): effect not established"),
     "flags": D("Flags of the text, copied from the retail client.", values=FLAGS, proof="registry broadcast_text_version.flags (client_only)",

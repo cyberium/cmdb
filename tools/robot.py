@@ -223,7 +223,8 @@ def compose(r: dict, check: dict | None, report: dict | None, refs: dict, team: 
                                      "SQL says, the audit of the format." if not failed else
                                      "failed: " + ", ".join(failed) + "."), ""]
     warns = (main or {}).get("warnings") or []
-    if warns:
+    notes = (check or {}).get("notes") or []
+    if warns or notes:
         lines += ["**For the reviewer:**", ""]
         for w in warns[:10]:
             detail = w.get("text", "").split(": ", 1)[-1]
@@ -231,6 +232,9 @@ def compose(r: dict, check: dict | None, report: dict | None, refs: dict, team: 
                 names = dict(EXP)
                 detail = ", ".join(f"{n:,} rows of `{w.get('table')}` in {names.get(c, c)}" for c, n in w["counts"].items())
             lines.append("- " + WARN_TEXT.get(w.get("kind"), "{detail}").format(detail=detail))
+        lines += [f"- Unusual value: {x}." for x in notes[:10]]
+        if len(notes) > 10:
+            lines.append(f"- And {len(notes) - 10} more kinds of unusual values (see the artifacts of the run).")
         lines.append("")
     if ok and team:
         lines += ["The author is a member of the team: the robot applies it now.", ""]

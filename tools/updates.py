@@ -26,7 +26,10 @@ check, on a copy of the base:
   5. independent proof (tools/update_proof.py, which does not import the normalization, D33): every core reads the
      same thing after the SQL and after the normalization;
   6. tools/audit.py --invariants on the result (every invariant of the format, canonical form included);
-  7. effect: what changes for each core, per table, expansion and column (before -> after).
+  7. tools/content_rules.py: the values the update writes are possible for the cores that read them (closed lists,
+     minimum and maximum, positions, loot ids); impossible: refused; unusual: a warning for the reviewer. What the base
+     already held is not reported;
+  8. effect: what changes for each core, per table, expansion and column (before -> after).
 --out-base writes the resulting base (accepted updates only); --json a result for machines: accepted, reasons,
 warnings, statements and rows per table, normalized rows, stored rows per table, effect.
 """
@@ -48,6 +51,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "schema")]
 import audit  # noqa: E402  (domain_condition: the invariant [16] of the format)
 import canonical  # noqa: E402
+import content_rules  # noqa: E402
 import update_proof  # noqa: E402
 import version as VER  # noqa: E402
 from cmdb_read import CmdbReader  # noqa: E402
@@ -291,7 +295,8 @@ def _summary(res: dict) -> list[str]:
 
 
 def check(sql_file: Path, base: Path, out_base: Path | None = None, json_out: Path | None = None,
-          audit: bool = True, verbose: bool = True, time_limit: float = TIME_LIMIT) -> dict:
+          audit: bool = True, verbose: bool = True, time_limit: float = TIME_LIMIT,
+          rules: bool = True) -> dict:
     """Check one update on a copy of `base` (a build of db/); the result dict (see the module docstring). time_limit:
     seconds for all its statements."""
     sql_file, base = Path(sql_file), Path(base)
@@ -332,7 +337,7 @@ def check(sql_file: Path, base: Path, out_base: Path | None = None, json_out: Pa
         shutil.copyfile(base, work)
         conn = sqlite3.connect(work, isolation_level=None)
         try:
-            _check(conn, res, statements, text, base, work, after_sql, views_db, audit, time_limit)
+            _check(conn, res, statements, text, base, work, after_sql, views_db, audit, time_limit, rules)
         finally:
             conn.close()
         if not res["reasons"] and out_base:
@@ -340,7 +345,7 @@ def check(sql_file: Path, base: Path, out_base: Path | None = None, json_out: Pa
     return done()
 
 
-def _check(conn, res, statements, text, base, work, after_sql, views_db, audit, time_limit) -> None:
+def _check(conn, res, statements, text, base, work, after_sql, views_db, audit, time_limit, rules) -> None:
     refuse = res["reasons"].append
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA recursive_triggers = ON")     # rows deleted by INSERT OR REPLACE are tracked too
@@ -516,6 +521,17 @@ def _check(conn, res, statements, text, base, work, after_sql, views_db, audit, 
         res["checks"]["audit --invariants"] = "OK"
     tables = sorted(written | set(counts))
     changes = update_proof.changed_rows(base, work, tables)
+    if rules:
+        with CmdbReader(base) as old, CmdbReader(work) as new:
+            found = content_rules.new_findings(old, new, content_rules.touched_keys(new, changes))
+        impossible = [f for f in found if f.level == content_rules.REFUSE]
+        res["notes"] = content_rules.grouped([f for f in found if f.level == content_rules.WARN])
+        res["warnings"] += res["notes"]
+        if impossible:
+            for line in content_rules.grouped(impossible):
+                refuse(line)
+            return
+        res["checks"]["values"] = "OK"
     res["effect"] = update_proof.effect(base, work, changes=changes)
     res["effect_sha256"] = effect_sha256(changes, work)
     with CmdbReader(work) as rd:
@@ -577,6 +593,29 @@ def apply(path: Path, root: Path = UPDATES, db: Path | None = None, json_out: Pa
     return res
 
 
+def _check_command(a) -> int:
+    """`check`, then the local check against the game client (tools/client_check.py), only when a client database is
+    there; its findings never refuse an update."""
+    import client_check
+    with tempfile.TemporaryDirectory() as tmp:
+        after = Path(a.out_base or Path(tmp) / "after.sqlite")
+        if not check(a.file, a.base, after, a.json)["accepted"]:
+            return 1
+        try:
+            client = client_check.find()
+            if client is None:
+                print(client_check.NO_CLIENT)
+                return 0
+            found = client_check.compare(client, a.base, after)
+        except client_check.ClientError as ex:
+            print(f"client check: not done: {ex}")
+            return 0
+    print(f"client check: {len(found)} value(s) unknown to the client")
+    for line in content_rules.grouped(found):
+        print(f"  to look at: {line}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -604,7 +643,7 @@ def main(argv=None) -> int:
             return 1 if bad else 0
         if a.cmd == "apply":
             return 0 if apply(a.file, json_out=a.json)["accepted"] else 1
-        return 0 if check(a.file, a.base, a.out_base, a.json)["accepted"] else 1
+        return _check_command(a)
     except UpdateError as ex:
         print(f"UPDATES FAILED: {ex}")
         return 1

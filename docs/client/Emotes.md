@@ -5,7 +5,7 @@
 **Used by:**
 
 - [`creature_template.emote_id`](../tables/creature_template.md#look), [`creature_spawn_addon.emote_id`](../tables/creature.md#creature_spawn_addon): animation played in a loop.
-- [`broadcast_text_version.emote_id_1` to `emote_id_3`](../tables/broadcast_text.md#emotes-and-sound).
+- [`broadcast_text_version.emote_id_1` to `emote_id_3`](../tables/broadcast_text.md#emotes-and-sound), and [`emotes_id`](../tables/broadcast_text.md#not-used-by-the-servers), which the servers do not use.
 - [`creature_quest_greeting.emote_id`](../tables/creature_quest_greeting.md#creature_quest_greeting), [`gameobject_quest_greeting.emote_id`](../tables/creature_quest_greeting.md#gameobject_quest_greeting).
 - [`quest_emote.emote_id`](../tables/quest_template.md#quest_emote).
 
