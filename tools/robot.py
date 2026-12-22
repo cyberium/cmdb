@@ -36,7 +36,7 @@ apply    A maintainer comments `/apply <sha>` (workflow robot-apply), naming the
 team     A pull request by a member of the team (author association OWNER, MEMBER or COLLABORATOR, given by the
          event): `review --team` says so in the comment, and `post-review --author LOGIN` starts robot-apply itself
          (workflow_dispatch, the reviewed commit, the author as commenter: publish checks his write access) when the
-         update is mergeable. Other pull requests wait for a maintainer's `/apply <sha>`. After an application, the
+         update is mergeable and leaves nothing for the reviewer. Other pull requests wait for a maintainer's `/apply <sha>`. After an application, the
          branch of the pull request is deleted when it is in this repository (a fork's branch is its owner's).
 old-releases  The tags of the releases (--kind release) or prereleases (--kind prerelease) beyond the newest --keep
          (schema/version.py parse_tag), oldest first: the workflows release and prerelease delete their full bases
@@ -199,6 +199,18 @@ def changes_md(cmp: dict) -> tuple[list[str], list[str]]:
     return (lines if rows else []), seen[:6]
 
 
+def points(check: dict | None, report: dict | None) -> tuple[list, list]:
+    """What a person must look at: the warnings of the comparison with main (tools/report.py), the unusual values
+    (tools/content_rules.py)."""
+    comps = (report or {}).get("comparisons") or []
+    return (comps[-1].get("warnings") or [] if comps else []), (check or {}).get("notes") or []
+
+
+def applied_alone(r: dict, team: bool, check: dict | None, report: dict | None) -> bool:
+    """A mergeable update of the team is applied without a command, unless something is left for the reviewer."""
+    return bool(r.get("accepted")) and team and not any(points(check, report))
+
+
 def compose(r: dict, check: dict | None, report: dict | None, refs: dict, team: bool = False) -> str:
     """The review comment: the verdict, what changes for each server, the checks, what a human must look at, how to
     apply; the details folded. Built from the JSON of tools/report.py (never from internal file names)."""
@@ -222,8 +234,7 @@ def compose(r: dict, check: dict | None, report: dict | None, refs: dict, team: 
         lines += ["**Checks:** " + ("all passed: foreign keys, valid values, the proof that each server reads what the "
                                      "SQL says, the audit of the format." if not failed else
                                      "failed: " + ", ".join(failed) + "."), ""]
-    warns = (main or {}).get("warnings") or []
-    notes = (check or {}).get("notes") or []
+    warns, notes = points(check, report)
     if warns or notes:
         lines += ["**For the reviewer:**", ""]
         for w in warns[:10]:
@@ -236,9 +247,11 @@ def compose(r: dict, check: dict | None, report: dict | None, refs: dict, team: 
         if len(notes) > 10:
             lines.append(f"- And {len(notes) - 10} more kinds of unusual values (see the artifacts of the run).")
         lines.append("")
-    if ok and team:
+    if applied_alone(r, team, check, report):
         lines += ["The author is a member of the team: the robot applies it now.", ""]
     elif ok:
+        if team:
+            lines += ["The robot does not apply it by itself: somebody must look at the points above first.", ""]
         lines += ["**To apply it**, a maintainer comments:", "", "```", f"/apply {r['head']}", "```", ""]
     det = [f"- Update `{r['path']}` at commit `{r['head']}`." if r.get("path") else f"- Commit `{r['head']}`."]
     if check and check.get("statements"):
@@ -436,6 +449,7 @@ def review(pr: int, head: str, repo: str, out: Path, comment: bool, team: bool =
     except (RobotError, SystemExit, json.JSONDecodeError) as ex:     # SystemExit: a tool of release.py stopped
         r["accepted"] = False
         r["reasons"].append(str(ex))
+    r["apply"] = applied_alone(r, team, check, report_md)
     body = compose(r, check, report_md, refs, team)
     (out / "comment.md").write_text(body)
     (out / "robot.json").write_text(json.dumps(r, indent=1))
@@ -466,7 +480,7 @@ def publish_review(d: Path, repo: str, author: str | None = None) -> int:
     post_comment(repo, pr, MARKER_REVIEW, no_mention(body[len(MARKER_REVIEW) + 1:]) if body.startswith(MARKER_REVIEW)
                  else no_mention(body))
     set_status(repo, head, bool(r.get("accepted")), status_text(bool(r.get("accepted")), r.get("effect")))
-    if r.get("accepted") and r.get("team") and author:      # a member of the team: applied without a command
+    if r.get("accepted") and r.get("team") and r.get("apply") is True and author:     # applied without a command
         sh(["gh", "workflow", "run", "robot-apply.yml", "--repo", repo, "--ref", "main", "-f", f"pr={pr}",
             "-f", f"sha={head}", "-f", f"commenter={author}"], "gh workflow run robot-apply.yml")
         print(f"pull request #{pr}: mergeable, by a member of the team: application started")
@@ -609,7 +623,7 @@ def main(argv=None) -> int:
     s.add_argument("--repo", default=repo)
     s.add_argument("--out", type=Path, default=ROOT / "out/robot")
     s.add_argument("--comment", action="store_true", help="comment on the pull request and set the commit status")
-    s.add_argument("--team", action="store_true", help="the author is a member of the team: applied when mergeable")
+    s.add_argument("--team", action="store_true", help="the author is a member of the team: applied when mergeable, without point for the reviewer")
     c = sub.add_parser("apply-compute")
     c.add_argument("--pr", type=int, required=True)
     c.add_argument("--command", required=True, help="the body of the comment (`/apply <sha>`)")
