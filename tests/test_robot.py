@@ -9,7 +9,11 @@ also run against broken versions of the functions: every broken version must fai
 """
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -104,6 +108,10 @@ def compose_failures(fn) -> list[str]:
     team = fn(r_ok, None, None, {}, True)
     if "applies it now" not in team or "/apply" in team:
         bad.append("a mergeable update of the team asks for the command, or does not say it is applied now")
+    for c, m in ((chk, None), (None, _report(1))):      # an unusual value, a warning of the report: somebody decides
+        held = fn(r_ok, c, m, {}, True)
+        if "applies it now" in held or f"/apply {'d' * 40}" not in held or "look at the points above" not in held:
+            bad.append("an update of the team with a point for the reviewer does not wait for the command")
     if "applies it now" in fn({**r_ok, "accepted": False, "reasons": ["x"]}, None, None, {}, True):
         bad.append("a refused update of the team is said to be applied")
     return bad
@@ -178,6 +186,39 @@ def broken_compose_no_cut(r, c, m, refs, team=False):
         R.MAX_ROWS = saved
 
 
+def publish_failures(fn) -> list[str]:
+    """When the application starts without a command: only mergeable, of the team, nothing left for the reviewer."""
+    bad, started = [], []
+    saved = {n: getattr(R, n) for n in ("pr_info", "post_comment", "set_status", "sh")}
+    R.pr_info = lambda repo, pr: {"head": {"sha": "a" * 40}}
+    R.post_comment = R.set_status = lambda *a, **k: None
+    R.sh = lambda cmd, *a, **k: started.append(cmd) or ""
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "comment.md").write_text(R.MARKER_REVIEW + "\nx")
+            base = {"pr": 1, "head": "a" * 40, "kind": "update", "accepted": True, "team": True, "apply": True}
+            for name, change, author, want in [("clean", {}, "x", True), ("points left", {"apply": False}, "x", False),
+                                               ("no decision", {"apply": None}, "x", False),
+                                               ("refused", {"accepted": False}, "x", False),
+                                               ("not of the team", {"team": False}, None, False)]:
+                started.clear()
+                (Path(tmp) / "robot.json").write_text(json.dumps({**base, **change}))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    fn(Path(tmp), "o/r", author)
+                if bool(started) != want:
+                    bad.append(f"{name}: application {'started' if started else 'not started'}")
+    finally:
+        for n, f in saved.items():
+            setattr(R, n, f)
+    return bad
+
+
+def broken_publish_ignores_points(d, repo, author):
+    r = json.loads((d / "robot.json").read_text())
+    (d / "robot.json").write_text(json.dumps({**r, "apply": True}))
+    return R.publish_review(d, repo, author)
+
+
 def broken_compose_no_notes(r, c, m, refs, team=False):
     return R.compose(r, {**c, "notes": []} if c else c, m, refs, team)
 
@@ -190,8 +231,8 @@ def run() -> list[str]:
     problems = [f"classify: {x}" for x in classify_failures(R.classify)]
     problems += [f"commit_message: {x}" for x in message_failures(R.commit_message)]
     problems += [f"compose: {x}" for x in compose_failures(R.compose)]
+    problems += [f"publish_review: {x}" for x in publish_failures(R.publish_review)]
     problems += [f"parse_command: {x}" for x in command_failures(R.parse_command)]
-    import contextlib, io
     saved = R.old_releases
     try:                       # no old release: no output at all (an empty line made `gh release view ""` pick the newest)
         R.old_releases = lambda repo, keep, kind="release": []
@@ -226,6 +267,7 @@ def run() -> list[str]:
                             ("message drops lines starting with #", broken_message_strips, message_failures),
                             ("message without closing reference", broken_message_no_close, message_failures),
                             ("comment not shortened", broken_compose_no_cut, compose_failures),
+                            ("application started with points left", broken_publish_ignores_points, publish_failures),
                             ("comment without the unusual values", broken_compose_no_notes, compose_failures),
                             ("comment always mergeable", broken_compose_always_ok, compose_failures),
                             ("command accepts any text after /apply", lambda b: (b or "").split()[1] if len((b or "").split()) > 1 and b.strip().startswith("/apply") else None, command_failures),
