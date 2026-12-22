@@ -496,7 +496,7 @@ DOMAIN_CASES = [n for n, (_, want, opt) in CASES.items() if isinstance(want, str
 
 def run_domain_cut() -> list[str]:
     """Counter-proof of the domain check: cut in this process (and the audit off), the values the servers refuse are
-    accepted, so the refusal tests above depend on it; the audit alone (its own [16]) still refuses the result."""
+    accepted, so the refusal tests above depend on it (the content rules off too); the audit alone (its own [16]) still refuses the result."""
     tempfile.tempdir = str(SCRATCH)
     import audit
     audit.domain_condition = lambda typ, name, notnull: "0"            # never outside the domain
@@ -507,7 +507,7 @@ def run_domain_cut() -> list[str]:
             f = d / f"test_{name}.sql"
             f.write_text(CASES[name][0] + "\n", encoding="utf-8")
             out = d / f"{name}.sqlite"
-            res = UP.check(f, BASE, out_base=out, audit=False, verbose=False, json_out=d / "r.json")
+            res = UP.check(f, BASE, out_base=out, audit=False, rules=False, verbose=False, json_out=d / "r.json")
             json.loads((d / "r.json").read_text(encoding="utf-8"))
             if not res["accepted"]:
                 probs.append(f"domain check cut: {name} still refused ({res['reasons']}): the test does not prove the "

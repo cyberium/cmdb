@@ -69,15 +69,30 @@ On every pull request, against `main` at that time, with no model (`tools/update
 5. **Independent proof** (`tools/update_proof.py`, which does not import the normalization): every core reads the
    same thing after your SQL and after the normalization.
 6. `tools/audit.py --invariants`: every invariant of the format, canonical form and domains included.
-7. The effect: what changes for each core, per table, expansion and column. A report of the implications is posted on
+7. **Values** (`tools/content_rules.py`), only on what the update writes, as each core reads it:
+   - impossible: refused. A creature rank or an item quality that the core of that expansion does not know, a minimum above its maximum, a position outside a map...
+   - unusual: shown to the reviewer, who decides. A loot id without loot, an unknown spell, an orientation of more than one turn...
+8. The effect: what changes for each core, per table, expansion and column. A report of the implications is posted on
    the pull request.
 
 Verdict: refused with the reasons, or mergeable (possibly with warnings). The robot sets the commit status
 `cmdb-robot` on the commit it reviewed (success = mergeable), and gives the command that applies it.
 
+The robot tells whether a value is possible, never whether it is true to the game: the evidence is in the pull request, and the judgment belongs to its author and to the person who merges it.
+
+To run the same checks on your machine:
+
 ```sh
 python3 -I tools/db.py build                                         # out/db.sqlite, once
 python3 -I tools/updates.py check updates/pending/my_fix.sql         # or --json result.json, --out-base after.sqlite
+```
+
+### With the game client (optional, on your machine)
+
+The files of the game client are not in this repository, so the robot cannot tell that a map, a faction, an emote or a model does not exist in the client of an expansion. If you have a client database (SQLite, one table per DBC file, see `tools/client_check.py`), put it, or a link to it, at `client/client-db.sqlite`. `tools/updates.py check` then also lists the numbers that the client does not know. Without it, this part is skipped.
+
+```sh
+python3 -I tools/client_check.py                                     # the whole database instead of one update
 ```
 
 ## Life of an update

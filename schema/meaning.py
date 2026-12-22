@@ -246,7 +246,7 @@ text("broadcast_text", "Text Text1")
 same_enum("broadcast_text", "LanguageID", "Language")
 dbc("broadcast_text", "EmoteID1 EmoteID2 EmoteID3", "Emotes.dbc")
 same("broadcast_text", "EmoteDelay1 EmoteDelay2 EmoteDelay3")
-dbc("broadcast_text", "EmotesID", "EmotesText.dbc")
+dbc("broadcast_text", "EmotesID", "Emotes.dbc")
 dbc("broadcast_text", "SoundEntriesID1 SoundEntriesID2", "SoundEntries.dbc")
 dbc("broadcast_text", "ConditionID", "PlayerCondition.dbc (client)")
 

@@ -42,7 +42,7 @@ These columns come with the game's data of the text; no server of the three expa
 | Column | Type | Meaning |
 |---|---|---|
 | `player_condition_id` | integer | A player condition of later game clients. It is not a row of [`conditions`](../tables/conditions.md). |
-| `emotes_id` | integer | Text emote: a row of [EmotesText](../client/EmotesText.md). |
+| `emotes_id` | integer | An emote: a row of [Emotes](../client/Emotes.md). |
 | `flags` | flags | Flags of the text in the game's data. |
 
 ## Related tables
